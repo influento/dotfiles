@@ -55,6 +55,11 @@ render_templates "${DOTFILES_DIR}/workstation" workstation 2>/dev/null
 unrendered=$(find "$DOTFILES_DIR" -name '*.tpl' -exec sh -c \
   'for t; do o="${t%.tpl}"; [ -e "$o" ] && ! grep -qE "@@[A-Z0-9_]+@@" "$o" || echo "$t"; done' _ {} +)
 check test -z "$unrendered"
+# tmux.conf sources the palette, which has every color of the theme
+check grep -qxF 'source-file ~/.config/tmux/palette.conf' "${DOTFILES_DIR}/common/tmux/tmux.conf"
+for key in "${!THEME_COLORS[@]}"; do
+  check grep -qxF "set -g @color_${key,,} \"#${THEME_COLORS[$key]}\"" "${DOTFILES_DIR}/common/tmux/palette.conf"
+done
 
 echo "== a fresh HOME"
 H="$TMP/fresh"; mkdir -p "$H"

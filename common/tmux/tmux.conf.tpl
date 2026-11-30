@@ -1,6 +1,9 @@
 # tmux configuration
 # Managed by dotfiles repo.
 
+# --- Theme palette (@color_<name>) ---
+source-file ~/.config/tmux/palette.conf
+
 # --- Prefix ---
 unbind C-b
 set -g prefix C-Space
@@ -102,19 +105,9 @@ bind X confirm-before -p "kill session #S? (y/n)" "run-shell 'command -v tmux-re
 # --- Attention: what each pane needs (tmux-agent, influento/tmux-plugins) ---
 # tmux-agent flags each pane from its agent's launcher and hooks (Claude
 # Code's are in common/claude-code/settings.json). It draws the flags with
-# these colours into @attention_mark on each pane, @attention_win_mark on each
-# window and @attention_status; the formats below only print them, and
-# prefix r redraws them with new colours.
-set -g @attention_fg_needs_you "@@RED@@"
-set -g @attention_fg_done "@@GREEN@@"
-set -g @attention_fg_working "@@BLUE@@"
-set -g @attention_fg_failed "@@PEACH@@"
-set -g @attention_fg_dim "@@OVERLAY1@@"
-set -g @attention_fg_role "@@MAUVE@@"
-set -g @attention_fg_repo "@@TEAL@@"
-set -g @attention_fg_move "@@PINK@@"
-set -g @attention_fg_branch "@@TEAL@@"
-set -g @attention_fg_session "@@LAVENDER@@"
+# the palette's colours (@color_<name>) into @attention_mark on each pane,
+# @attention_win_mark on each window and @attention_status; the formats below
+# only print them, and prefix r redraws them with new colours.
 # tmux-overlay's hidden sessions: tmux-agent's lists and tmux-revive's attach
 # skip them.
 set -g @skip_sessions 'ov-*'
@@ -188,10 +181,6 @@ set -g pane-border-style "#{?#{@sidebar_client},bg=@@MANTLE@@ fg=@@MANTLE@@,bg=@
 set -g pane-active-border-style "#{?#{@sidebar_client},bg=@@MANTLE@@ fg=@@MANTLE@@,bg=@@MANTLE@@ fg=@@LAVENDER@@}"
 set -g window-style "bg=@@MANTLE@@,fg=@@SUBTEXT0@@"
 set -g window-active-style "bg=@@MANTLE@@,fg=@@TEXT@@"
-# The panel (prefix f): its colours, focused, and its cursor row
-set -g @sidebar_style "bg=@@BASE@@,fg=@@SUBTEXT0@@"
-set -g @sidebar_active_style "bg=@@BASE@@,fg=@@TEXT@@"
-set -g @sidebar_cursor_style "bg=@@SURFACE0@@,fg=@@LAVENDER@@"
 
 # Copy mode: selection, search matches, the current match
 set -g mode-style "bg=@@LAVENDER@@,fg=@@CRUST@@"
