@@ -136,6 +136,7 @@
   },
   "prefersReducedMotion": true,
   "skipWorkflowUsageWarning": true,
+  "disableWorkflows": true,
   "editorMode": "vim",
   "showTurnDuration": true,
   "skipAutoPermissionPrompt": true,
