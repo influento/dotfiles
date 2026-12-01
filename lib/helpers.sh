@@ -210,7 +210,7 @@ prune_dead_links() {
   local dir link target
 
   for dir in "$user_home" "${user_home}/.local/bin" "${user_home}/.local/share/applications" \
-    "${user_home}/.config" "${user_home}/.claude" "${user_home}/pictures"; do
+    "${user_home}/.config" "${user_home}/.claude" "${user_home}/.claude/hooks" "${user_home}/pictures"; do
     [[ -d "$dir" ]] || continue
     for link in "$dir"/* "$dir"/.[!.]*; do
       [[ -L "$link" ]] || continue
@@ -726,12 +726,18 @@ deploy_configs() {
         link_config "$item" "${user_home}/pictures/webcam"
         ;;
       # Claude Code: settings.json merged (Claude Code rewrites that file
-      # itself and would replace a symlink — see merge_json_config). Skills
+      # itself and would replace a symlink — see merge_json_config), each of
+      # hooks/ linked into ~/.claude/hooks/ for settings.json to name. Skills
       # and the workbench and stack CLIs come from the workshop repo
       # (install_workshop).
       claude-code)
         ensure_dir "${user_home}/.claude"
         merge_json_config "${item}/settings.json" "${user_home}/.claude/settings.json"
+        ensure_dir "${user_home}/.claude/hooks"
+        local hook
+        for hook in "${item}"/hooks/*; do
+          link_config "$hook" "${user_home}/.claude/hooks/$(basename "$hook")"
+        done
         ;;
       # Scripts are symlinked individually into ~/.local/bin/
       scripts)

@@ -1,6 +1,6 @@
 # Claude Code (settings)
 
-Only `settings.json` lives here. Skills and the workbench and stack CLIs come
+Only `settings.json` and its hook scripts live here. Skills and the workbench and stack CLIs come
 from the workshop repo: the root CLAUDE.md, "Claude Code Skills".
 
 ## settings.json is merged, not symlinked
@@ -17,3 +17,12 @@ treats each key. What that means when editing settings:
   (`model`, `effortLevel`, `outputStyle`) goes back with no log line. The
   timestamped backup keeps both. Mirror anything worth keeping into the tracked
   file.
+
+## hooks/
+
+Each file links into `~/.claude/hooks/`; `settings.json` names it there, and only
+runs it when it exists.
+
+- `headless-guard` (`PreToolUse`): refuses an agent's Bash command that starts
+  `claude -p`. Programs and scripts that run `claude -p` themselves pass. Cases:
+  `tests/headless-guard.sh`

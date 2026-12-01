@@ -97,6 +97,7 @@
       { "hooks": [ { "type": "command", "command": "command -v tmux-agent >/dev/null && tmux-agent hook claude || true", "timeout": 5 } ] }
     ],
     "PreToolUse": [
+      { "matcher": "Bash|Monitor", "hooks": [ { "type": "command", "command": "if [ -x ~/.claude/hooks/headless-guard ]; then ~/.claude/hooks/headless-guard; fi", "timeout": 5 } ] },
       { "hooks": [ { "type": "command", "command": "command -v tmux-agent >/dev/null && tmux-agent hook claude || true", "timeout": 5 } ] }
     ],
     "PostToolUse": [
