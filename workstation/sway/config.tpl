@@ -74,6 +74,8 @@ bindsym --to-code $mod+p exec capture region --dir ~/pictures/screenshots --copy
 bindsym --to-code $mod+Shift+p exec bash -c 'f=$(capture region --dir ~/pictures/screenshots) && drawdesk --image "$f"'
 # $mod+g starts a recording, pressing it again stops and saves it.
 bindsym --to-code $mod+g exec capture gif --dir ~/pictures/recordings --copy
+# $mod+Shift+g: the same, but only the .gif, no sheets or frames. Either key stops it.
+bindsym --to-code $mod+Shift+g exec capture gif --gif-only --dir ~/pictures/recordings --copy
 
 # --- Keybindings: Focus (vim-style) ---
 bindsym --to-code $mod+h focus left
@@ -243,7 +245,7 @@ exec env DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus drop
 # Screenshots and recordings live for one session: clear the previous session's
 # on start. exec, not exec_always -- a config reload must not wipe them mid-session.
 exec bash -c 'mkdir -p ~/pictures/screenshots && find ~/pictures/screenshots -maxdepth 1 -name "screenshot-*.png" -delete'
-exec bash -c 'mkdir -p ~/pictures/recordings && find ~/pictures/recordings -mindepth 1 -maxdepth 1 -type d -name "recording-*" -exec rm -rf {} +'
+exec bash -c 'mkdir -p ~/pictures/recordings && find ~/pictures/recordings -mindepth 1 -maxdepth 1 -name "recording-*" -exec rm -rf {} +'
 exec ~/.local/bin/startup-reminders
 exec ~/.local/bin/auto-update
 
