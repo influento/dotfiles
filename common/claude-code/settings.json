@@ -3,7 +3,8 @@
   "cleanupPeriodDays": 3650,
   "includeGitInstructions": true,
   "env": {
-    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1"
+    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1",
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "4"
   },
   "attribution": {
     "commit": "",
@@ -94,6 +95,7 @@
       { "hooks": [ { "type": "command", "command": "command -v tmux-agent >/dev/null && tmux-agent hook claude || true", "timeout": 5 } ] }
     ],
     "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "if [ -x ~/.claude/hooks/headless-guard ]; then ~/.claude/hooks/headless-guard; fi", "timeout": 5 } ] },
       { "hooks": [ { "type": "command", "command": "command -v tmux-agent >/dev/null && tmux-agent hook claude || true", "timeout": 5 } ] }
     ],
     "PreToolUse": [

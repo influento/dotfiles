@@ -1,13 +1,24 @@
 #!/usr/bin/env python3
-"""headless-guard — Claude Code PreToolUse hook: no headless claude.
+"""headless-guard — Claude Code hook: an agent starts no headless claude.
 
-Reads the hook's JSON on stdin and exits 2, with the reason on stderr, when the
-Bash command starts `claude -p`/`--print`. Claude Code then refuses the call and
-shows the agent the reason. Every other command exits 0.
+PreToolUse: exits 2, with the reason on stderr, when the Bash command starts
+`claude -p`/`--print`. Claude Code then refuses the call and shows the agent
+the reason.
 
-It stops an agent's own launches. It is no security boundary: a script the
-agent runs, another program (workbench's review hook, tmux-agent's handoff) and
-a launch hidden in a variable all pass.
+UserPromptSubmit: blocks the prompt, before any model call, of a headless claude
+that another claude started, however it did (a script, python, a wrapper). It knows
+by a claude process above its own, or by the CLAUDECODE variable that claude
+gives what it runs, which stays when the script outlives its shell.
+
+The second one is also in /etc/claude-code/managed-settings.json (arch-install
+writes it), which a run without user settings (`--setting-sources=`,
+`--safe-mode`) loads too. tmux-agent's handoff is such a run: its launcher is no
+claude, though its argv[0] says so, and it removes CLAUDECODE, so it passes. Its
+own prompt hook is why it reaches no model. A block here is exit 0 with JSON,
+which leaves that run's exit code alone.
+
+What passes: a script that a tmux server or systemd starts, as no claude is
+above it.
 """
 
 import json
@@ -22,7 +33,7 @@ REASON = (
 )
 WRAPPERS = {
     "builtin", "command", "env", "exec", "nice", "noglob", "nohup", "setsid",
-    "stdbuf", "sudo", "time", "timeout", "xargs",
+    "stdbuf", "sudo", "systemd-run", "time", "timeout", "tmux-agent", "xargs",
 }
 KEYWORDS = {"!", "do", "elif", "else", "if", "then", "until", "while", "{"}
 SHELLS = {"bash", "dash", "sh", "zsh"}
@@ -93,6 +104,11 @@ def segment_banned(words, depth):
         name, rest = os.path.basename(word), words[i + 1 :]
         if name == "claude":
             return is_headless(rest)
+        if name == "tmux":  # new-window 'claude -p x', send-keys 'claude -p x' Enter
+            return any(banned(a, depth + 1) for a in [*rest, " ".join(rest[1:])]) or any(
+                os.path.basename(a) == "claude" and is_headless(rest[n + 1 :])
+                for n, a in enumerate(rest)
+            )
         if name == "eval":
             return banned(" ".join(rest), depth + 1)
         if name in SHELLS:
@@ -133,7 +149,65 @@ def banned(command, depth=0):
     return segment_banned(words, depth)
 
 
-if __name__ == "__main__":
-    if banned(json.load(sys.stdin).get("tool_input", {}).get("command", "")):
+def ancestors(pid, proc):
+    """pid, then each process above it that can be read."""
+    while pid > 1:
+        yield pid
+        try:
+            with open(f"{proc}/{pid}/stat") as f:
+                pid = int(f.read().rpartition(")")[2].split()[1])
+        except (OSError, ValueError, IndexError):
+            return
+
+
+def is_claude(pid, proc):
+    try:
+        with open(f"{proc}/{pid}/comm") as f:
+            if f.read().strip() == "claude":
+                return True
+        # started by its versioned path, whose name is the version
+        return "/claude/versions/" in os.readlink(f"{proc}/{pid}/exe")
+    except OSError:
+        return False
+
+
+def runs_headless(pid, proc):
+    """By its -p, or by an input or output that is no terminal."""
+    try:
+        with open(f"{proc}/{pid}/cmdline", "rb") as f:
+            if is_headless(os.fsdecode(f.read()).split("\0")[1:]):
+                return True
+        return not all(
+            os.readlink(f"{proc}/{pid}/fd/{n}").startswith(("/dev/pts/", "/dev/tty"))
+            for n in (0, 1)
+        )
+    except OSError:
+        return False
+
+
+def started_by_claude(pid, proc="/proc"):
+    """Whether the nearest claude at or above pid is headless and a claude started it."""
+    claudes = [p for p in ancestors(pid, proc) if is_claude(p, proc)]
+    if not claudes or not runs_headless(claudes[0], proc):
+        return False
+    if len(claudes) > 1:
+        return True
+    try:
+        with open(f"{proc}/{claudes[0]}/environ", "rb") as f:
+            return b"CLAUDECODE=1" in f.read().split(b"\0")
+    except OSError:
+        return False
+
+
+def main():
+    event = json.load(sys.stdin)
+    if event.get("hook_event_name") == "UserPromptSubmit":
+        if started_by_claude(os.getppid()):
+            print(json.dumps({"decision": "block", "reason": REASON}))
+    elif banned(event.get("tool_input", {}).get("command", "")):
         print(REASON, file=sys.stderr)
         sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
