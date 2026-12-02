@@ -171,7 +171,7 @@ deploy_configs "${DOTFILES_DIR}/common" "$USER_HOME" "common"
 link_debian_names "$USER_HOME"
 install_npm_packages "${DOTFILES_DIR}/common/npm/packages.conf"
 install_claude_code
-install_claude_plugins
+install_claude_plugins "$USER_HOME"
 install_workshop "$USER_HOME"
 log_section "Installing tmux-plugins ${TMUX_PLUGINS_VERSION}"
 install_release_binary "$USER_HOME" "$TMUX_PLUGINS_REPO" tmux-warp \

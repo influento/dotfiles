@@ -647,26 +647,32 @@ install_claude_code() {
 # session with no update step. Adding the marketplace again repoints it at this
 # checkout when the repo moved; both commands are no-ops when nothing changed.
 # Runs after install_claude_code: deploy_configs comes before it on a first run.
-# Usage: install_claude_plugins
+# On that run the native installer's ~/.local/bin is not on PATH yet, so claude
+# is also looked for there.
+# Usage: install_claude_plugins "/home/username"
 install_claude_plugins() {
+  local user_home="$1"
   local marketplace="${DOTFILES_DIR}/common/claude-code/plugins"
   local manifest="${marketplace}/.claude-plugin/marketplace.json"
+  local claude
 
   log_section "Installing Claude Code plugins"
 
-  if ! command -v claude &>/dev/null; then
+  claude="$(command -v claude || true)"
+  [[ -n "$claude" ]] || claude="${user_home}/.local/bin/claude"
+  if [[ ! -x "$claude" ]]; then
     log_warn "claude not found, skipping Claude Code plugins."
     return 0
   fi
 
-  if ! claude plugin marketplace add "$marketplace" >/dev/null; then
+  if ! "$claude" plugin marketplace add "$marketplace" >/dev/null; then
     log_warn "Claude Code: could not add the marketplace at ${marketplace}, plugins skipped."
     return 0
   fi
 
   local plugin
   while IFS= read -r plugin; do
-    if claude plugin install "${plugin}@dotfiles" >/dev/null; then
+    if "$claude" plugin install "${plugin}@dotfiles" >/dev/null; then
       log_info "Claude Code plugin installed: ${plugin}@dotfiles"
     else
       log_warn "Claude Code: could not install ${plugin}@dotfiles"
