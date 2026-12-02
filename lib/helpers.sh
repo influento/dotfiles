@@ -641,6 +641,39 @@ install_claude_code() {
   log_info "Claude Code installed"
 }
 
+# Install the Claude Code plugins of common/claude-code/plugins/, a local
+# directory marketplace named "dotfiles". Claude Code reads such a plugin in
+# place from its folder, so edits and a re-rendered palette reach the next
+# session with no update step. Adding the marketplace again repoints it at this
+# checkout when the repo moved; both commands are no-ops when nothing changed.
+# Runs after install_claude_code: deploy_configs comes before it on a first run.
+# Usage: install_claude_plugins
+install_claude_plugins() {
+  local marketplace="${DOTFILES_DIR}/common/claude-code/plugins"
+  local manifest="${marketplace}/.claude-plugin/marketplace.json"
+
+  log_section "Installing Claude Code plugins"
+
+  if ! command -v claude &>/dev/null; then
+    log_warn "claude not found, skipping Claude Code plugins."
+    return 0
+  fi
+
+  if ! claude plugin marketplace add "$marketplace" >/dev/null; then
+    log_warn "Claude Code: could not add the marketplace at ${marketplace}, plugins skipped."
+    return 0
+  fi
+
+  local plugin
+  while IFS= read -r plugin; do
+    if claude plugin install "${plugin}@dotfiles" >/dev/null; then
+      log_info "Claude Code plugin installed: ${plugin}@dotfiles"
+    else
+      log_warn "Claude Code: could not install ${plugin}@dotfiles"
+    fi
+  done < <(python3 -c 'import json,sys; [print(p["name"]) for p in json.load(open(sys.argv[1]))["plugins"]]' "$manifest")
+}
+
 # Children of a profile root that deploy_configs does not symlink: handled by
 # a dedicated function (obsidian, npm) or read in place from the repo
 # (cheatsheets, opened by the _cheat zsh function).

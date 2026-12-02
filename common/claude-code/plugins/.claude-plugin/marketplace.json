@@ -1,0 +1,13 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "dotfiles",
+  "description": "Claude Code plugins deployed by the dotfiles repo",
+  "owner": { "name": "dotfiles" },
+  "plugins": [
+    {
+      "name": "needs-you-card",
+      "description": "Draws the Done and Needs you sections of a reply as cards in the theme's colours",
+      "source": "./needs-you-card"
+    }
+  ]
+}

@@ -73,7 +73,7 @@ Source paths are relative to the repo. A bare directory deploys to `~/.config/<t
 | **fontconfig** | `common/fontconfig/` | Font rendering: hinting, antialiasing, default families |
 | **btop** | `common/btop/` | System monitor: theme, layout, vim keys |
 | **fastfetch** | `common/fastfetch/` | System info display: modules, layout |
-| **Claude Code** | `common/claude-code/settings.json` → `~/.claude/settings.json` (merged); `hooks/*` → `~/.claude/hooks/` | Settings, permissions, hooks: `common/claude-code/CLAUDE.md`. Installed by Anthropic's native installer on the first run; it updates itself |
+| **Claude Code** | `common/claude-code/settings.json` → `~/.claude/settings.json` (merged); `hooks/*` → `~/.claude/hooks/`; `plugins/` → the `dotfiles` plugin marketplace | Settings, permissions, hooks, plugins (needs-you-card: the Done and Needs you cards of a reply, in theme colours): `common/claude-code/CLAUDE.md`. Installed by Anthropic's native installer on the first run; it updates itself |
 | **workshop** | `influento/workshop` (private, SSH), cloned beside this repo → `~/.claude/skills/<skill>`, `~/.local/bin/workbench`, `~/.local/bin/stack` | Skills and the tools a project installs, deployed by its own `install.sh`. Skipped with a warning where the clone fails (no GitHub key yet) |
 | **npm packages** | `common/npm/packages.conf` | Global npm packages, installed to `~/.local`, updated by auto-update on workstations |
 | **tmux-warp** | `influento/tmux-plugins` release (`TMUX_PLUGINS_VERSION` in `install.sh`, checked against its SHA256SUMS) → `~/.local/bin/tmux-warp`, `tmux-warp.sh` | Flash.nvim-style jump navigation for tmux: search + char modes |

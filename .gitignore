@@ -25,6 +25,7 @@ workstation/mpv/mpv.conf
 workstation/mpv/script-opts/osc.conf
 common/tmux/tmux.conf
 common/tmux/palette.conf
+common/claude-code/plugins/needs-you-card/hooks/palette.ts
 common/btop/themes/dotfiles.theme
 workstation/ghostty/themes/dotfiles.conf
 workstation/yazi/theme.toml

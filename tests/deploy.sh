@@ -60,6 +60,11 @@ check grep -qxF 'source-file ~/.config/tmux/palette.conf' "${DOTFILES_DIR}/commo
 for key in "${!THEME_COLORS[@]}"; do
   check grep -qxF "set -g @color_${key,,} \"#${THEME_COLORS[$key]}\"" "${DOTFILES_DIR}/common/tmux/palette.conf"
 done
+# the needs-you-card plugin imports the palette, which has every color of the theme
+for key in "${!THEME_COLORS[@]}"; do
+  check grep -qxF "export const ${key} = '#${THEME_COLORS[$key]}'" \
+    "${DOTFILES_DIR}/common/claude-code/plugins/needs-you-card/hooks/palette.ts"
+done
 
 echo "== a fresh HOME"
 H="$TMP/fresh"; mkdir -p "$H"
