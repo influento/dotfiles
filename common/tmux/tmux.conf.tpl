@@ -111,6 +111,9 @@ bind X confirm-before -p "kill session #S? (y/n)" "run-shell 'command -v tmux-re
 # tmux-overlay's hidden sessions: tmux-agent's lists and tmux-revive's attach
 # skip them.
 set -g @skip_sessions 'ov-*'
+# `tmux-agent start --repo NAME` opens the agent in ROOT/GROUP/NAME (e.g.
+# ~/dev/infra/dotfiles); tmux-agent expands the leading ~.
+set -g @agent_repo_root '~/dev'
 bind f run-shell -b "{ if command -v tmux-agent; then tmux-agent popup #{client_name} || tmux display-message -c '#{client_name}' 'tmux-agent popup failed'; else tmux display-message -c '#{client_name}' 'tmux-agent is not installed'; fi; } >/dev/null 2>&1 || true"
 bind o run-shell "if command -v tmux-agent >/dev/null; then tmux-agent jump; else tmux display-message 'tmux-agent is not installed'; fi"
 # Hooks: tmux-agent sets its own at index [10] and tmux-revive at [20], from
