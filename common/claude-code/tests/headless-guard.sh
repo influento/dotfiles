@@ -27,6 +27,17 @@ cat >"$W/drive.py" <<'PY'
 import subprocess
 subprocess.Popen(["claude"])
 PY
+# The program's name in a list of its own lines, as gtk-widgets' translate has it.
+cat >"$W/multi.py" <<'PY'
+import subprocess
+subprocess.run(
+    [
+        "claude",
+        "--model",
+        "haiku",
+    ]
+)
+PY
 cat >"$W/escape.sh" <<'SH'
 #!/usr/bin/env bash
 export CLAUDE_SCRIPTED_OK=1
@@ -171,6 +182,8 @@ systemd-run --user ls
 python3 -c 'import pty; pty.spawn(["claude"])'
 node -e 'require("child_process").spawn("claude")'
 python3 -c 'import subprocess as s; s.run(["claude"])'
+python3 -c 'import os; os.system("claude -p hi")'
+node -e 'require("child_process").execSync("claude --resume x")'
 python3 - <<PY\nimport subprocess\nsubprocess.run(["claude", "--resume", "x"])\nPY
 echo $CLAUDE_SCRIPTED_OK
 export CLAUDE_SCRIPTED_OK=1
@@ -216,6 +229,7 @@ bin/other
 "$X/claude" -p hi
 "$X/claude" --resume y
 python3 drive.py
+python3 multi.py
 ./escape.sh
 CASES
 
@@ -261,6 +275,7 @@ tmux-agent list --json
 ./plain.sh
 bash plain.sh
 python3 -I - t.jsonl <<EOF\nimport sys; print(open(sys.argv[1]).read())\nEOF
+python3 - <<'PY'\nopen("b.md", "a").write("""\nThe prepare step runs `claude -p`, then\n`claude --resume x` opens the session.\n""")\nPY
 ./fake.sh
 "$S/claude" -c 'true'
 ./quotes.sh

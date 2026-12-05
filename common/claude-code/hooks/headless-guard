@@ -7,7 +7,9 @@ PreToolUse (Bash, Monitor): exits 2, with MESSAGE on stderr, for a command that
 - runs a terminal tool (PTY_TOOLS);
 - runs a script file, or a `-c` string, that mentions claude and does one of
   these, or has a session flag (FILE_MARKERS, or LINE_MARKERS on claude's own
-  line), which catches a name built at runtime;
+  line), which catches a name built at runtime. Code that is not shell counts
+  only "claude" in quotes, or claude in a call (CALL_WORD): prose it writes
+  may name claude's flags;
 - names ESCAPE;
 - on the main tmux server, runs a command or types into a pane (MAIN_REFUSED,
   MAIN_COMMAND_REFUSED, default-command, -e, set-environment, source-file of
@@ -120,6 +122,10 @@ FILE_MARKERS = re.compile(
 )
 # These only on claude's own line: they are common elsewhere.
 LINE_MARKERS = re.compile(r"(?<![\w-])(-p|pty|spawn|Popen|execvp?e?)(?![\w-])")
+# A call that runs a program, in Python or JavaScript.
+CALL_WORD = re.compile(
+    r"(?<![\w-])(subprocess|Popen|popen|system|spawn\w*|exec\w*|check_output|check_call|run|call)\s*\("
+)
 FUNCTION_DEF = re.compile(r"(^|[\s;&|{(])(function\s+[\w.:-]+|[\w.:-]+\s*\(\s*\))", re.M)
 ARRAY = re.compile(r"=\([^()]*\)")
 MAX_SCRIPT = 1 << 20
@@ -252,11 +258,15 @@ def text_banned(text, shell, depth):
         cwd = saved
     lines = [ln.strip() for ln in text.split("\n")]
     lines = [ln for ln in lines if not ln.startswith(("#", "//"))]
+    if not shell:
+        # Code names a program in quotes and calls it; prose it writes, such
+        # as a doc that mentions `claude -p`, does neither.
+        return bool(QUOTED_CLAUDE.search(text)) or any(
+            CLAUDE_WORD.search(ln) and CALL_WORD.search(ln) for ln in lines
+        )
     if any(FILE_MARKERS.search(ln) for ln in lines):
         return True
-    if any(CLAUDE_WORD.search(ln) and LINE_MARKERS.search(ln) for ln in lines):
-        return True
-    return not shell and bool(QUOTED_CLAUDE.search(text))
+    return any(CLAUDE_WORD.search(ln) and LINE_MARKERS.search(ln) for ln in lines)
 
 
 def file_banned(text, name, depth):
