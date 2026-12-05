@@ -23,14 +23,21 @@ treats each key. What that means when editing settings:
 Each file links into `~/.claude/hooks/`; `settings.json` names it there, and only
 runs it when it exists.
 
-- `headless-guard`: an agent starts no headless claude. `PreToolUse` refuses its
-  Bash command that starts `claude -p`; `UserPromptSubmit` blocks the prompt of a
-  claude that another claude started, as a script does. arch-install also puts
-  the second in /etc/claude-code/managed-settings.json, where no flag skips it. It
-  then runs in tmux-agent's handoff too: after a change to it, run tmux-plugins'
-  `tmux-agent/scripts/check-move.sh`. What passes: the script's header.
-  workbench's heavy review (`claude -p` from a Stop hook) is refused on purpose.
-  Cases: `tests/headless-guard.sh`
+- `headless-guard`: an agent starts and drives no claude itself, in any form.
+  `PreToolUse` refuses its Bash or Monitor command that runs claude (other than
+  `tmux-agent start`/`send`), a terminal tool such as `script` or `expect`, a
+  script file that does either, or a tmux command that runs a command or types
+  on the main server; `UserPromptSubmit` blocks the prompt of a claude below
+  another claude, outside the main tmux server and the desktop, or in a main
+  server window that no shell or tmux-agent started.
+  arch-install also puts the second in /etc/claude-code/managed-settings.json,
+  where no flag skips it. Every block is logged to
+  `~/.local/state/headless-guard/blocks.log` with a notification. Its rules and
+  the user's way through: the script's header. After a change, run `./check`
+  (an agent can't run the suite on its own: it names claude) and, as the user,
+  tmux-plugins' `tmux-agent/scripts/check-move.sh` with the way through set: the
+  handoff runs under the guard too. workbench's heavy review (`claude -p` from a
+  Stop hook) is refused on purpose. Cases: `tests/headless-guard.sh`
 
 ## plugins/
 

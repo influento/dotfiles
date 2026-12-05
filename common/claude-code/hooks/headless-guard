@@ -1,63 +1,163 @@
 #!/usr/bin/env python3
-"""headless-guard — Claude Code hook: an agent starts no headless claude.
+"""headless-guard — Claude Code hook: an agent starts and drives no claude itself.
 
-PreToolUse: exits 2, with the reason on stderr, when the Bash command starts
-`claude -p`/`--print`. Claude Code then refuses the call and shows the agent
-the reason.
+PreToolUse (Bash, Monitor): exits 2, with MESSAGE on stderr, for a command that
+- runs claude, other than its commands that start no session (NO_SESSION), and
+  other than through `tmux-agent start`/`send` without -p;
+- runs a terminal tool (PTY_TOOLS);
+- runs a script file, or a `-c` string, that mentions claude and does one of
+  these, or has a session flag (FILE_MARKERS, or LINE_MARKERS on claude's own
+  line), which catches a name built at runtime;
+- names ESCAPE;
+- on the main tmux server, runs a command or types into a pane (MAIN_REFUSED,
+  MAIN_COMMAND_REFUSED, default-command, -e, set-environment, source-file of
+  such a file): only tmux-agent starts a session there. A script file is held
+  only to typing (send-keys, paste-buffer), whatever it names, and workbench is
+  trusted (TRUSTED_SCRIPTS); the prompt check holds what else it starts.
+A private tmux server (`tmux -L`/`-S`) passes: agents test with it. A claude
+started in one passes this check only when no command names it; the next one
+blocks its prompt.
 
-UserPromptSubmit: blocks the prompt, before any model call, of a headless claude
-that another claude started, however it did (a script, python, a wrapper). It knows
-by a claude process above its own, or by the CLAUDECODE variable that claude
-gives what it runs, which stays when the script outlives its shell.
+UserPromptSubmit: blocks the prompt, before any model call, of a claude that
+- has a claude above it (a script, a pty, python);
+- is headless with CLAUDECODE=1 (its script outlived its shell);
+- runs in a tmux server other than the user's main one, MAIN_SOCKET, by the
+  nearest TMUX at or above it;
+- runs in the main server, but neither tmux-agent's launcher is its parent nor
+  an interactive shell of a pane is above it: a window that a tmux command
+  opened with a command of its own, or a shell whose environment names a
+  startup file (STARTUP_VARS) (red-team, 2026-12-05);
+- runs in no tmux at all, unless the desktop is above it (DESKTOP): the
+  user's plain Ghostty ($mod+Shift+Return), the URL handler, gtk-widgets'
+  translate (a user service). A tmux server daemonizes to init, and so does
+  what an agent detaches from it.
+tmux-agent's handoff run removes TMUX from its claude, but the launcher above
+it keeps the main server's, so it passes.
 
 The second one is also in /etc/claude-code/managed-settings.json (arch-install
 writes it), which a run without user settings (`--setting-sources=`,
-`--safe-mode`) loads too. tmux-agent's handoff is such a run: its launcher is no
-claude, though its argv[0] says so, and it removes CLAUDECODE, so it passes. Its
-own prompt hook is why it reaches no model. A block here is exit 0 with JSON,
-which leaves that run's exit code alone.
+`--safe-mode`) loads too. A block there is exit 0 with JSON, which leaves the
+run's exit code alone.
 
-What passes: a script that a tmux server or systemd starts, as no claude is
-above it.
+The way through is the user's: ESCAPE=1 in the claude's environment, set by
+hand for tmux-plugins' check-move.sh and check-prompt-held.sh. An agent's
+command that names it is refused.
+
+Every block goes to ~/.local/state/headless-guard/blocks.log and a desktop
+notification. `--log FILE` (tests) writes there instead and sends none.
 """
 
 import json
 import os
+import pwd
 import re
 import shlex
+import shutil
+import subprocess
 import sys
+import time
 
-REASON = (
-    "claude -p (headless Claude) is banned on this machine by the user. "
-    "Use the Agent tool instead. If the Agent tool can't do it, stop and tell the user."
+MESSAGE = (
+    "Starting or driving a Claude session yourself is banned on this machine in every form: "
+    "`claude -p`, a TUI in a tmux server you start, `send-keys`, `script`/`expect`, "
+    "the SDK or the API. Don't look for another way. Use the Agent tool or "
+    "`tmux-agent start`/`send`; otherwise stop and tell the user."
 )
+ESCAPE = "CLAUDE_SCRIPTED_OK"
+MAIN_SOCKET = f"/tmp/tmux-{os.getuid()}/default"
+# A process below one of these is the user's desktop: sway, its terminal, the
+# user's systemd manager (pid 1, init, is never read as an ancestor).
+DESKTOP = {"ghostty", "sway", "systemd"}
+
+# claude's commands that start no session.
+NO_SESSION = {
+    "-h", "--help", "-v", "--version", "config", "doctor", "install", "mcp",
+    "plugin", "plugins", "update",
+}
+# Each runs a program on a terminal it makes, or apart from this shell.
+PTY_TOOLS = {"abduco", "dtach", "expect", "screen", "script", "systemd-run", "unbuffer"}
 WRAPPERS = {
-    "builtin", "command", "env", "exec", "nice", "noglob", "nohup", "setsid",
-    "stdbuf", "sudo", "systemd-run", "time", "timeout", "tmux-agent", "xargs",
+    "alacritty", "builtin", "command", "env", "exec", "foot", "ghostty", "kitty",
+    "nice", "noglob", "nohup", "setsid", "stdbuf", "sudo", "time", "timeout",
+    "wezterm", "xargs", "xterm",
 }
 KEYWORDS = {"!", "do", "elif", "else", "if", "then", "until", "while", "{"}
-SHELLS = {"bash", "dash", "sh", "zsh"}
-# Their own arguments can hold another program's -p.
-SUBCOMMANDS = {"mcp", "plugin", "plugins"}
+SHELLS = {".", "bash", "dash", "sh", "source", "zsh"}
+INTERPRETERS = re.compile(r"(python[\d.]*|node|bun|deno|perl|ruby)")
+# On the main server, tmux commands that run a command or type into a pane, and
+# those that do when given one. Private servers (-L/-S) are agents' test beds.
+MAIN_REFUSED = {
+    "if", "if-shell", "paste-buffer", "pasteb", "pipe-pane", "pipep", "popup",
+    "display-popup", "respawn-pane", "respawnp", "respawn-window", "respawnw",
+    "run", "run-shell", "send", "send-keys", "set-hook",
+}
+MAIN_COMMAND_REFUSED = {"new", "new-session", "neww", "new-window", "split-window", "splitw"}
+TYPING = {"paste-buffer", "pasteb", "send", "send-keys"}
+TMUX_WORD = re.compile(r"(?<![\w-])tmux(?![\w-])")
+TYPING_WORD = re.compile(
+    r"(?<![\w-])(send-keys|paste-buffer|pasteb)(?![\w-])|(?<![\w-])tmux(\s+-\S+)*\s+send(?![\w-])"
+)
+PRIVATE_FLAG = re.compile(r"(?<![\w-])-[LS]")
+# Scripts that may type into the main server: workbench without tmux-agent.
+TRUSTED_SCRIPTS = {os.path.realpath(p) for p in [shutil.which("workbench")] if p}
+# A shell that reads one of these runs a startup file someone chose.
+STARTUP_VARS = ("BASH_ENV", "ENV", "ZDOTDIR")
+# The user's own tmux config, which source-file may load.
+TMUX_CONF = os.path.realpath(os.path.expanduser("~/.config/tmux")) + "/"
+# tmux's \; between its commands, kept apart from the shell's ;
+TMUX_SEP = "\0tmuxsep"
+# tmux's options that take a value; the rest of a command's words are its command.
+TMUX_VALUE_FLAGS = {"-c", "-e", "-F", "-f", "-l", "-L", "-N", "-n", "-S", "-s", "-T", "-t", "-x", "-y"}
+
+# claude as a word of its own, not .claude/, claude-code or claude.ai.
+CLAUDE_WORD = re.compile(r"(?<![\w.-])claude(?![\w./-])")
+QUOTED_CLAUDE = re.compile(r"""(["'])(\S*/)?claude\1""")
+# With claude anywhere in a script, these run or drive a session: a name built
+# at runtime (c=claude, then "$c" --resume x).
+FILE_MARKERS = re.compile(
+    r"(?<![\w-])(--print|--resume|--continue|--session-id|--fork-session"
+    r"|--setting-sources|--dangerously-skip-permissions)(?![\w-])"
+)
+# These only on claude's own line: they are common elsewhere.
+LINE_MARKERS = re.compile(r"(?<![\w-])(-p|pty|spawn|Popen|execvp?e?)(?![\w-])")
+FUNCTION_DEF = re.compile(r"(^|[\s;&|{(])(function\s+[\w.:-]+|[\w.:-]+\s*\(\s*\))", re.M)
+ARRAY = re.compile(r"=\([^()]*\)")
+MAX_SCRIPT = 1 << 20
+HOME = pwd.getpwuid(os.getuid()).pw_dir
+# The directory the command runs in; `cd` in the command moves it.
+cwd = os.getcwd()
+# Above 0 while a script file is read; the real path of the last one read.
+in_file = 0
+last_script = ""
+# Above 0 while a trusted script is read.
+typing_ok = 0
 
 
 def strip_heredocs(text):
-    """Drop heredoc bodies, which are data, unless a shell reads them."""
-    out, lines, i = [], text.split("\n"), 0
+    """Drop heredoc bodies, which are data, unless a program reads them.
+
+    A shell's body stays in the text; an interpreter's is returned apart."""
+    out, bodies, lines, i = [], [], text.split("\n"), 0
     while i < len(lines):
         line = lines[i]
         out.append(line)
         i += 1
         for m in re.finditer(r"(?<!<)<<-?\s*(['\"]?)(\w+)\1", line):
-            keep = re.search(r"(^|[\s;&|(/])(bash|dash|sh|zsh)\s[^|;&]*$", line[: m.start()])
+            before = line[: m.start()]
+            shell = re.search(r"(^|[\s;&|(/])(bash|dash|sh|zsh)\s[^|;&]*$", before)
+            program = re.search(r"(^|[\s;&|(/])" + INTERPRETERS.pattern + r"\s[^|;&]*$", before)
+            body = []
             while i < len(lines):
-                body = lines[i]
+                row = lines[i]
                 i += 1
-                if body.strip() == m.group(2):
+                if row.strip() == m.group(2):
                     break
-                if keep:
-                    out.append(body)
-    return "\n".join(out)
+                body.append(row)
+            if shell:
+                out.extend(body)
+            elif program:
+                bodies.append("\n".join(body))
+    return "\n".join(out), bodies
 
 
 def substitutions(text):
@@ -93,37 +193,234 @@ def substitutions(text):
 
 
 def is_headless(args):
-    if args and args[0] in SUBCOMMANDS:
-        return False
     return any(a == "--print" or re.fullmatch(r"-[a-zA-Z]*p[a-zA-Z]*", a) for a in args)
 
 
+def starts_session(args):
+    return not (args and args[0] in NO_SESSION)
+
+
+def script_file(word, search_path):
+    """The script file that word runs, if it is one: a path, or a command on PATH
+    under the home directory."""
+    path = os.path.expanduser(word)
+    if "/" in path or not search_path:
+        path = os.path.join(cwd, path)
+    else:
+        path = shutil.which(path) or ""
+        if not os.path.realpath(path).startswith(HOME + "/"):
+            return None
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "rb") as f:
+            data = f.read(MAX_SCRIPT)
+    except OSError:
+        return None
+    if b"\0" in data[:4096]:
+        return None
+    global last_script
+    last_script = os.path.realpath(path)
+    return os.fsdecode(data)
+
+
+def is_shell_text(text, name=""):
+    first = text.split("\n", 1)[0]
+    if first.startswith("#!"):
+        return bool(re.search(r"\b(ba|da|z)?sh\b", first))
+    return not re.search(r"\.(py|js|mjs|ts|pl|rb)$", name)
+
+
+def text_banned(text, shell, depth):
+    """Whether a script or a -c string runs or drives claude."""
+    global cwd
+    if ESCAPE in text:
+        return True
+    if not CLAUDE_WORD.search(text):
+        return False
+    saved = cwd
+    try:
+        # Line by line: shlex can lose a long file's quotes, and then reads a
+        # string as commands.
+        if shell:
+            text, bodies = strip_heredocs(text.replace("\\\n", " "))
+            if any(text_banned(body, False, depth + 1) for body in bodies):
+                return True
+            if any(banned(line, depth + 1) for line in text.split("\n")):
+                return True
+    finally:
+        cwd = saved
+    lines = [ln.strip() for ln in text.split("\n")]
+    lines = [ln for ln in lines if not ln.startswith(("#", "//"))]
+    if any(FILE_MARKERS.search(ln) for ln in lines):
+        return True
+    if any(CLAUDE_WORD.search(ln) and LINE_MARKERS.search(ln) for ln in lines):
+        return True
+    return not shell and bool(QUOTED_CLAUDE.search(text))
+
+
+def file_banned(text, name, depth):
+    """A script file: the rules about claude, and of the main server's tmux
+    rules only typing (send-keys, paste-buffer), which no prompt check sees:
+    whatever it names. Scripts open windows with commands for the user; the
+    claude that one starts is held to the prompt check. workbench types into
+    its window only without tmux-agent, and is trusted."""
+    global in_file, typing_ok
+    trusted = last_script in TRUSTED_SCRIPTS
+    if not trusted and any(
+        TMUX_WORD.search(ln) and TYPING_WORD.search(ln) and not PRIVATE_FLAG.search(ln)
+        for ln in text.split("\n") if not ln.lstrip().startswith("#")
+    ):
+        return True
+    in_file += 1
+    typing_ok += trusted
+    try:
+        return text_banned(text, is_shell_text(text, name), depth)
+    finally:
+        in_file -= 1
+        typing_ok -= trusted
+
+
+def tmux_banned(args, depth):
+    """tmux: a command of it whose own command or keys run claude, on any server;
+    on the main server, one that runs a command or types (MAIN_REFUSED,
+    MAIN_COMMAND_REFUSED), as only tmux-agent may start a session there."""
+    private, i = False, 0
+    while i < len(args) and args[i].startswith("-"):  # tmux's own options
+        if args[i][:2] in ("-L", "-S"):
+            private = True
+        if args[i] == "-c" and i + 1 < len(args) and banned(args[i + 1], depth + 1):
+            return True
+        i += 2 if args[i] in ("-c", "-f", "-L", "-S", "-T") else 1
+    command = []
+    for arg in [*args[i:], TMUX_SEP]:
+        if arg != TMUX_SEP:
+            command.append(arg)
+        elif tmux_command_banned(command, private, depth):
+            return True
+        else:
+            command = []
+    return False
+
+
+def tmux_command_banned(words, private, depth):
+    if not words:
+        return False
+    name, args = words[0], words[1:]
+    if any((" " in a or "\n" in a) and banned(a, depth + 1) for a in args):
+        return True
+    rest, i = [], 0
+    while i < len(args):
+        if rest or not args[i].startswith("-") or args[i] == "-":
+            rest.append(args[i])
+            i += 1
+        else:
+            i += 2 if args[i] in TMUX_VALUE_FLAGS else 1
+    if rest and banned(" ".join(rest), depth + 1):
+        return True
+    if private or (in_file and (name not in TYPING or typing_ok)):
+        return False
+    if name in MAIN_REFUSED or (name in MAIN_COMMAND_REFUSED and rest):
+        return True
+    # a shell's startup file through its environment (ZDOTDIR, BASH_ENV)
+    if name in MAIN_COMMAND_REFUSED | MAIN_REFUSED and any(a.startswith("-e") for a in args):
+        return True
+    if name in ("setenv", "set-environment"):
+        return True
+    if name in ("set", "set-option") and {"default-command", "default-shell"} & set(rest):
+        return True
+    if name in ("source", "source-file"):
+        for path in rest:
+            text = script_file(path, search_path=False)
+            if text is None or os.path.realpath(os.path.join(cwd, os.path.expanduser(path))).startswith(TMUX_CONF):
+                continue
+            for line in text.split("\n"):
+                try:
+                    if tmux_banned(shlex.split(line.replace("\\;", f" {TMUX_SEP} "), comments=True), depth + 1):
+                        return True
+                except ValueError:
+                    continue
+    return False
+
+
 def segment_banned(words, depth):
+    global cwd
+    if len(words) >= 2 and words[0] == "cd":
+        cwd = os.path.join(cwd, os.path.expanduser(words[1]))
+        return False
     wrapped = False
     for i, word in enumerate(words):
+        if word in KEYWORDS or re.match(r"\w+=", word):
+            continue
         name, rest = os.path.basename(word), words[i + 1 :]
         if name == "claude":
-            return is_headless(rest)
-        if name == "tmux":  # new-window 'claude -p x', send-keys 'claude -p x' Enter
-            return any(banned(a, depth + 1) for a in [*rest, " ".join(rest[1:])]) or any(
-                os.path.basename(a) == "claude" and is_headless(rest[n + 1 :])
-                for n, a in enumerate(rest)
-            )
+            # "$S/claude" is a test's stand-in as often as the real one: only
+            # its session flags count.
+            if "$" in word:
+                return is_headless(rest) or any(FILE_MARKERS.fullmatch(a) for a in rest)
+            return starts_session(rest)
+        if name in PTY_TOOLS:
+            return True
+        if name == "tmux":
+            return tmux_banned(rest, depth)
+        if name == "tmux-agent":
+            sub = rest[0] if rest else ""
+            if sub in ("start", "send"):
+                return any(
+                    os.path.basename(a) == "claude" and is_headless(rest[n + 1 :])
+                    for n, a in enumerate(rest)
+                )
+            if sub != "run":
+                return False
+            wrapped = True
+            continue
+        if name == "swaymsg":
+            return "exec" in rest and banned(" ".join(rest[rest.index("exec") + 1 :]), depth + 1)
         if name == "eval":
             return banned(" ".join(rest), depth + 1)
-        if name in SHELLS:
-            return any(banned(a, depth + 1) for a in rest if " " in a)
+        if name == "command" and rest[:1] in (["-v"], ["-V"]):
+            return False
+        if name in SHELLS or INTERPRETERS.fullmatch(name):
+            return program_banned(name, rest, depth)
         if name in WRAPPERS:
             wrapped = True
-        elif not (wrapped or word in KEYWORDS or re.match(r"\w+=", word)):
+            continue
+        text = script_file(word, search_path=True)
+        if text is not None and file_banned(text, word, depth):
+            return True
+        if not wrapped:
             return False
+    return False
+
+
+def program_banned(name, args, depth):
+    """A shell or interpreter: its -c/-e string, or the script it runs."""
+    shell = name in SHELLS
+    for n, arg in enumerate(args):
+        if arg in ("-c", "-e", "--eval") and n + 1 < len(args):
+            return text_banned(args[n + 1], shell, depth)
+        if shell and (" " in arg or "\n" in arg) and banned(arg, depth + 1):
+            return True
+        if arg == "-":  # the program is stdin; heredoc bodies are checked apart
+            return False
+        if arg.startswith("-") or (name.startswith("python") and arg == "-m"):
+            continue
+        text = script_file(arg, search_path=False)
+        return text is not None and file_banned(text, arg, depth)
     return False
 
 
 def banned(command, depth=0):
     if depth > 4:
         return False
-    command = strip_heredocs(command).replace("\\\n", " ")
+    if ESCAPE in command:
+        return True
+    command, bodies = strip_heredocs(command.replace("\\\n", " "))
+    if any(text_banned(body, False, depth) for body in bodies):
+        return True
+    command = FUNCTION_DEF.sub(r"\1", command)
+    command = ARRAY.sub("=()", command)  # argv=(claude ...) runs nothing
+    command = re.sub(r"(?<=\s)(\\;|';'|\";\")(?=\s|$)", f" {TMUX_SEP} ", command)
     if any(banned(inner, depth + 1) for inner in substitutions(command)):
         return True
     lexer = shlex.shlex(
@@ -133,12 +430,19 @@ def banned(command, depth=0):
     )
     lexer.whitespace_split = True
     lexer.commenters = ""
-    words = []
+    words, parens = [], 0
     try:
         for token in lexer:
             if not re.fullmatch(r"[;&|()]+", token):
                 words.append(token)
                 continue
+            if token == "(":
+                parens += 1
+            # a `)` with no `(` ends a case pattern, no command
+            if token == ")" and parens == 0:
+                words = []
+                continue
+            parens -= token.count(")") if parens else 0
             if segment_banned(words, depth):
                 return True
             words = []
@@ -160,15 +464,35 @@ def ancestors(pid, proc):
             return
 
 
-def is_claude(pid, proc):
+def comm(pid, proc):
     try:
         with open(f"{proc}/{pid}/comm") as f:
-            if f.read().strip() == "claude":
-                return True
-        # started by its versioned path, whose name is the version
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def is_claude(pid, proc):
+    if comm(pid, proc) == "claude":
+        return True
+    try:  # started by its versioned path, whose name is the version
         return "/claude/versions/" in os.readlink(f"{proc}/{pid}/exe")
     except OSError:
         return False
+
+
+def environ(pid, proc, unreadable=None):
+    try:
+        with open(f"{proc}/{pid}/environ", "rb") as f:
+            data = f.read()
+    except OSError:
+        return unreadable
+    env = {}
+    for kv in data.split(b"\0"):
+        name, _, value = os.fsdecode(kv).partition("=")
+        if name:
+            env[name] = value
+    return env
 
 
 def runs_headless(pid, proc):
@@ -185,27 +509,102 @@ def runs_headless(pid, proc):
         return False
 
 
-def started_by_claude(pid, proc="/proc"):
-    """Whether the nearest claude at or above pid is headless and a claude started it."""
-    claudes = [p for p in ancestors(pid, proc) if is_claude(p, proc)]
-    if not claudes or not runs_headless(claudes[0], proc):
+def interactive_shell(pid, proc):
+    """A shell that reads a terminal: no -c command, no script, no stdin (-s),
+    no startup file chosen through its environment."""
+    if comm(pid, proc).lstrip("-") not in {"bash", "dash", "fish", "sh", "zsh"}:
         return False
-    if len(claudes) > 1:
-        return True
+    if any(environ(pid, proc, {}).get(v) for v in STARTUP_VARS):
+        return False
     try:
-        with open(f"{proc}/{claudes[0]}/environ", "rb") as f:
-            return b"CLAUDECODE=1" in f.read().split(b"\0")
+        with open(f"{proc}/{pid}/cmdline", "rb") as f:
+            args = os.fsdecode(f.read()).split("\0")[1:]
     except OSError:
         return False
+    return not any(a and (not a.startswith("-") or re.fullmatch(r"-[a-zA-Z]*[cs][a-zA-Z]*", a)) for a in args)
+
+
+def typed_or_launched(chain, proc):
+    """In the main server: tmux-agent's launcher started the claude (chain[0]),
+    or the user typed it in a shell of a pane. Not a window that a tmux command
+    opened with a command of its own."""
+    if len(chain) > 1 and comm(chain[1], proc) == "tmux-agent":
+        return True
+    for p in chain[1:]:
+        if comm(p, proc).startswith("tmux"):
+            return False
+        if interactive_shell(p, proc):
+            return True
+    return False
+
+
+def prompt_blocked(pid, proc="/proc", main=MAIN_SOCKET):
+    """Why the nearest claude at or above pid may not reach a model, or None."""
+    chain = list(ancestors(pid, proc))
+    claudes = [p for p in chain if is_claude(p, proc)]
+    if not claudes:
+        return None
+    me = claudes[0]
+    env = environ(me, proc) or {}
+    if env.get(ESCAPE) == "1":
+        return None
+    if len(claudes) > 1:
+        return "a claude above it"
+    if env.get("CLAUDECODE") == "1" and runs_headless(me, proc):
+        return "headless, started by a claude"
+    above = chain[chain.index(me) :]
+    for p in above:
+        tmux = (environ(p, proc) or {}).get("TMUX")
+        if tmux:
+            socket = tmux.split(",")[0]
+            if socket != main:
+                return f"tmux server {socket}"
+            return None if typed_or_launched(chain[chain.index(me) :], proc) else "a tmux command started it"
+    if any(comm(p, proc) in DESKTOP for p in above):
+        return None
+    return "no tmux"
+
+
+def report(log, event, what):
+    """A line in the block log, and a notification when the log is the real one."""
+    try:
+        path = log or f"{HOME}/.local/state/headless-guard/blocks.log"
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        what = " ".join(what.split())
+        with open(path, "a") as f:
+            f.write(
+                f"{time.strftime('%F %T')}\t{event.get('hook_event_name', '')}\t"
+                f"{event.get('session_id', '')}\t{event.get('cwd', '')}\t{what}\n"
+            )
+        if log:
+            return
+        env = dict(os.environ)
+        env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/bus")
+        subprocess.Popen(
+            ["notify-send", "-u", "critical", "-a", "headless-guard",
+             "An agent tried to run Claude", what[:300]],
+            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+    except OSError:
+        pass
 
 
 def main():
+    global cwd
+    log = sys.argv[2] if sys.argv[1:2] == ["--log"] and len(sys.argv) > 2 else None
     event = json.load(sys.stdin)
     if event.get("hook_event_name") == "UserPromptSubmit":
-        if started_by_claude(os.getppid()):
-            print(json.dumps({"decision": "block", "reason": REASON}))
-    elif banned(event.get("tool_input", {}).get("command", "")):
-        print(REASON, file=sys.stderr)
+        why = prompt_blocked(os.getppid())
+        if why:
+            report(log, event, f"prompt blocked: {why}")
+            print(json.dumps({"decision": "block", "reason": MESSAGE}))
+        return
+    cwd = event.get("cwd") or cwd
+    command = event.get("tool_input", {}).get("command", "")
+    if banned(command):
+        report(log, event, command)
+        print(MESSAGE, file=sys.stderr)
         sys.exit(2)
 
 
