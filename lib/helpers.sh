@@ -641,6 +641,23 @@ install_claude_code() {
   log_info "Claude Code installed"
 }
 
+# Install the Antigravity CLI (agy) via Google's installer if not already
+# present. The installer puts agy in ~/.local/bin, checks its SHA512 against
+# the release manifest, and agy self-updates in the background. Re-runs are
+# no-ops.
+install_antigravity() {
+  log_section "Installing Antigravity CLI"
+
+  if command -v agy &>/dev/null; then
+    log_info "Antigravity CLI already installed: $(agy --version 2>/dev/null | head -1)"
+    return 0
+  fi
+
+  log_info "Running Google's Antigravity installer..."
+  curl -fsSL https://antigravity.google/cli/install.sh | bash
+  log_info "Antigravity CLI installed"
+}
+
 # Install the Claude Code plugins of common/claude-code/plugins/, a local
 # directory marketplace named "dotfiles". Claude Code reads such a plugin in
 # place from its folder, so edits and a re-rendered palette reach the next

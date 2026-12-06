@@ -135,6 +135,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   log_info "  npm packages: install from common/npm/packages.conf"
   log_info "  claude-code: install via Anthropic native installer if missing (self-updates)"
   log_info "  claude-code plugins: add the dotfiles marketplace, install its plugins (skipped without claude)"
+  log_info "  antigravity: install agy via Google's installer if missing (self-updates)"
   log_info "  workshop: clone/update the private repo over SSH (skipped without access), run its installer"
   log_info "  tmux-plugins ${TMUX_PLUGINS_VERSION} (SHA256SUMS ${TMUX_PLUGINS_SHA256:0:12}…): tmux-warp"
   if [[ "$PROFILE" == "workstation" ]]; then
@@ -172,6 +173,7 @@ link_debian_names "$USER_HOME"
 install_npm_packages "${DOTFILES_DIR}/common/npm/packages.conf"
 install_claude_code
 install_claude_plugins "$USER_HOME"
+install_antigravity
 install_workshop "$USER_HOME"
 log_section "Installing tmux-plugins ${TMUX_PLUGINS_VERSION}"
 install_release_binary "$USER_HOME" "$TMUX_PLUGINS_REPO" tmux-warp \
