@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for Antigravity PreToolUse hooks: secret-guard and headless-guard-agy.
+# Tests for Antigravity hooks: secret-guard, headless-guard-agy and the tmux-agent entry.
 set -euo pipefail
 
 REPO=$(readlink -f "$(dirname "$0")/../../..")
@@ -57,5 +57,48 @@ assert_decision "blocks symlink to secrets" deny "$(run_secret "${TMP}/innocent.
 echo "== headless-guard-agy"
 assert_decision "blocks claude -p" deny "$(run_headless "claude -p 'hello'")"
 assert_decision "allows git status" allow "$(run_headless "git status")"
+
+echo "== tmux-agent hooks.json entry"
+HOOKS_JSON="${REPO}/common/antigravity/hooks.json"
+check=$(python3 - "$HOOKS_JSON" <<'PY'
+import json, sys
+spec = json.load(open(sys.argv[1]))["tmux-agent"]
+flat = ("SessionStart", "PreInvocation", "Stop")
+grouped = ("PreToolUse", "PostToolUse")
+problems = []
+if sorted(spec) != sorted(flat + grouped):
+    problems.append("events: %s" % sorted(spec))
+cmds = set()
+for ev in flat:
+    for h in spec.get(ev, []):
+        if "matcher" in h or "hooks" in h:
+            problems.append(ev + " must be a flat handler list")
+        cmds.add(h.get("command"))
+for ev in grouped:
+    for g in spec.get(ev, []):
+        if g.get("matcher") not in ("", "*"):
+            problems.append(ev + " matcher is not all tools")
+        for h in g.get("hooks", []):
+            cmds.add(h.get("command"))
+if len(cmds) != 1:
+    problems.append("commands differ: %s" % cmds)
+print("; ".join(problems) if problems else "ok " + cmds.pop())
+PY
+)
+if [[ "$check" == "ok "* ]]; then
+  echo "ok   tmux-agent entry shape"
+  # agy reads every hook's stdout as JSON: without tmux-agent the command prints {}.
+  mkdir -p "${TMP}/empty-bin"
+  out=$(PATH="${TMP}/empty-bin" /bin/sh -c "${check#ok }" </dev/null)
+  if [[ "$out" == "{}" ]]; then
+    echo "ok   prints {} without tmux-agent"
+  else
+    echo "FAIL prints {} without tmux-agent: got '${out}'"
+    fail=1
+  fi
+else
+  echo "FAIL tmux-agent entry shape: ${check}"
+  fail=1
+fi
 
 exit "$fail"
