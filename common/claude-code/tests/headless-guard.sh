@@ -115,7 +115,7 @@ SH
 # suite, 2026-12-06).
 cat >"$W/message.sh" <<'SH'
 #!/usr/bin/env bash
-mkdir -p docs && echo '# x' > CLAUDE.md && git commit -qm "claude md"
+mkdir -p docs && git commit -qm "claude docs"
 read -rp "claude? " a
 SH
 # A name built at runtime and run with -p, on one line.

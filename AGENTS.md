@@ -242,5 +242,3 @@ updates that repo and runs its installer.
 - **`docs/references.md`** — official doc links and config format notes, by tool.
 - Subfolders have their own `AGENTS.md` for detail that only matters there; it loads
   when that tree is touched.
-- Instruction files are `AGENTS.md` only. Never add a `CLAUDE.md`: Claude Code
-  then stops reading every `AGENTS.md` in this tree.
