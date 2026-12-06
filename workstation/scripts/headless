@@ -13,7 +13,7 @@ set -euo pipefail
 # Backup mode for power outages: the physical outputs go off and the live Sway
 # session is served over VNC from a virtual output. wayvnc binds to loopback
 # only; reach it over SSH, never by exposing the port. Design constraints and
-# requirements: see workstation/scripts/CLAUDE.md.
+# requirements: see workstation/scripts/AGENTS.md.
 
 UNIT="wayvnc"
 # Sway increments the suffix on every create_output for the lifetime of the
