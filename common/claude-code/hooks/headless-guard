@@ -266,7 +266,36 @@ def text_banned(text, shell, depth):
         )
     if any(FILE_MARKERS.search(ln) for ln in lines):
         return True
-    return any(CLAUDE_WORD.search(ln) and LINE_MARKERS.search(ln) for ln in lines)
+    return any(CLAUDE_WORD.search(ln) and line_marked(ln) for ln in lines)
+
+
+def line_marked(line):
+    """A LINE_MARKERS word on a shell line that names claude. -p counts only
+    where it can be claude's: after a word of its command that names claude or
+    expands ($c, `...`), or inside one word after claude ("claude -p x" | sh).
+    The -p of mkdir or read is not claude's, though a message on the line
+    names claude (git commit -m "claude md")."""
+    others = LINE_MARKERS.pattern.replace("-p|", "")
+    if re.search(others, line):
+        return True
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=";&|()")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        words = list(lexer)
+    except ValueError:  # unbalanced quotes: count the line as it is
+        return bool(LINE_MARKERS.search(line))
+    named = False
+    for word in words:
+        if re.fullmatch(r"[;&|()]+", word):
+            named = False
+        elif word == "-p" and named:
+            return True
+        elif re.search(CLAUDE_WORD.pattern + r".*(?<![\w-])-p(?![\w-])", word, re.S):
+            return True
+        elif "$" in word or "`" in word or CLAUDE_WORD.search(word):
+            named = True
+    return False
 
 
 def file_banned(text, name, depth):

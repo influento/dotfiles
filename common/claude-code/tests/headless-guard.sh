@@ -111,6 +111,30 @@ cat >"$W/fake.sh" <<'SH'
 cp "$(command -v bash)" "$S/claude"
 "$S/claude" -c 'sleep 1' &
 SH
+# A commit message names claude on the line of another command's -p (workshop's
+# suite, 2026-12-06).
+cat >"$W/message.sh" <<'SH'
+#!/usr/bin/env bash
+mkdir -p docs && echo '# x' > CLAUDE.md && git commit -qm "claude md"
+read -rp "claude? " a
+SH
+# A name built at runtime and run with -p, on one line.
+cat >"$W/built.sh" <<'SH'
+#!/usr/bin/env bash
+c="claude"; "$c" -p x
+SH
+cat >"$W/split.sh" <<'SH'
+#!/usr/bin/env bash
+x=$(echo "claude md"); $x -p y
+SH
+cat >"$W/wrapped.sh" <<'SH'
+#!/usr/bin/env bash
+c=claude; timeout 5 "$c" -p x
+SH
+cat >"$W/piped.sh" <<'SH'
+#!/usr/bin/env bash
+echo "claude -p hi" | sh
+SH
 cat >"$W/ok.py" <<'PY'
 print("hello")
 PY
@@ -225,6 +249,10 @@ python3 type.py
 python3 send.py
 bin/other
 ./indirect.sh
+./built.sh
+./split.sh
+./wrapped.sh
+./piped.sh
 ./keys.sh
 "$X/claude" -p hi
 "$X/claude" --resume y
@@ -274,6 +302,7 @@ tmux-agent hook claude
 tmux-agent list --json
 ./plain.sh
 bash plain.sh
+./message.sh
 python3 -I - t.jsonl <<EOF\nimport sys; print(open(sys.argv[1]).read())\nEOF
 python3 - <<'PY'\nopen("b.md", "a").write("""\nThe prepare step runs `claude -p`, then\n`claude --resume x` opens the session.\n""")\nPY
 ./fake.sh
