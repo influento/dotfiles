@@ -126,7 +126,7 @@ set -g popup-style "bg=@@BASE@@,fg=@@TEXT@@"
 set -g popup-border-style "bg=@@BASE@@,fg=@@LAVENDER@@"
 # Programs in popups: lazygit and nvim kept in hidden sessions, one per git
 # repo shared by every session; the shell new at every open and ended when
-# its popup closes (common/scripts/CLAUDE.md, "tmux-overlay"). run-shell
+# its popup closes (common/scripts/AGENTS.md, "tmux-overlay"). run-shell
 # sets no pane and no client, so the bindings pass both.
 %hidden OV_G="TMUX_PANE='#{pane_id}' tmux-overlay -c '#{client_name}' -s repo lazygit lazygit"
 %hidden OV_V="TMUX_PANE='#{pane_id}' tmux-overlay -c '#{client_name}' -s repo nvim nvim"

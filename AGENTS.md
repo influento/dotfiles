@@ -53,7 +53,7 @@ Configs are deployed as **symlinks**. A directory `<profile>/<tool>/` links to
 
 **Exception — app-rewritten files.** `~/.claude/settings.json` is deep-merged by
 `merge_json_config` instead of symlinked. How edits then propagate in both
-directions: `common/claude-code/CLAUDE.md`.
+directions: `common/claude-code/AGENTS.md`.
 
 ## Tools
 
@@ -73,7 +73,7 @@ Source paths are relative to the repo. A bare directory deploys to `~/.config/<t
 | **fontconfig** | `common/fontconfig/` | Font rendering: hinting, antialiasing, default families |
 | **btop** | `common/btop/` | System monitor: theme, layout, vim keys |
 | **fastfetch** | `common/fastfetch/` | System info display: modules, layout |
-| **Claude Code** | `common/claude-code/settings.json` → `~/.claude/settings.json` (merged); `hooks/*` → `~/.claude/hooks/`; `plugins/` → the `dotfiles` plugin marketplace | Settings, permissions, hooks, plugins (needs-you-card: the Done and Needs you cards of a reply, in theme colours): `common/claude-code/CLAUDE.md`. Installed by Anthropic's native installer on the first run; it updates itself |
+| **Claude Code** | `common/claude-code/settings.json` → `~/.claude/settings.json` (merged); `hooks/*` → `~/.claude/hooks/`; `plugins/` → the `dotfiles` plugin marketplace | Settings, permissions, hooks, plugins (needs-you-card: the Done and Needs you cards of a reply, in theme colours): `common/claude-code/AGENTS.md`. Installed by Anthropic's native installer on the first run; it updates itself |
 | **workshop** | `influento/workshop` (private, SSH), cloned beside this repo → `~/.claude/skills/<skill>`, `~/.local/bin/workbench`, `~/.local/bin/stack` | Skills and the tools a project installs, deployed by its own `install.sh`. Skipped with a warning where the clone fails (no GitHub key yet) |
 | **npm packages** | `common/npm/packages.conf` | Global npm packages, installed to `~/.local`, updated by auto-update on workstations |
 | **tmux-warp** | `influento/tmux-plugins` release (`TMUX_PLUGINS_VERSION` in `install.sh`, checked against its SHA256SUMS) → `~/.local/bin/tmux-warp`, `tmux-warp.sh` | Flash.nvim-style jump navigation for tmux: search + char modes |
@@ -107,7 +107,7 @@ Source paths are relative to the repo. A bare directory deploys to `~/.config/<t
 | **tmux-agent** | the same `influento/tmux-plugins` release → `~/.local/bin/tmux-agent` | A pane flags what it needs (`needs-you`/`done`/`working`, ✗ for a failed run), set by Claude Code's hooks and the `claude` shell function. Glyphs, counts, `prefix f` picker, `prefix o` jump, desktop notification for panes out of view |
 | **tmux-revive** | the same release → `~/.local/bin/tmux-revive` | Saves every session, window and pane on each change and restores them through `tmux-attach`, agents with their conversation. `prefix C-r` adds back what is missing, `prefix X` forgets a session before killing it |
 | **gtk-widgets** | `influento/gtk-widgets`, cloned beside this repo | Custom GTK4 widgets, installed by its own `install.sh` |
-| **cheatsheets** | `workstation/cheatsheets/tools/`, not deployed | HTML cheatsheet opened by the `cheat` alias: `workstation/cheatsheets/CLAUDE.md` |
+| **cheatsheets** | `workstation/cheatsheets/tools/`, not deployed | HTML cheatsheet opened by the `cheat` alias: `workstation/cheatsheets/AGENTS.md` |
 | **scripts** | `workstation/scripts/*` → `~/.local/bin/` | See [Scripts](#scripts) |
 
 tmux keys and colors for tmux-agent and tmux-revive: `common/tmux/tmux.conf.tpl`.
@@ -118,7 +118,7 @@ tmux keys and colors for tmux-agent and tmux-revive: `common/tmux/tmux.conf.tpl`
 |---|---|---|
 | `setup-github` | all | First-login setup: SSH key, GitHub auth, git identity, private git root (`private.root` in `~/.gitconfig.local`), remote switch |
 | `git-private` | all | `git private`: create `<private.root>/<name>.git` over SSH, add it as `origin` (or `mirror` beside a GitHub origin), push. Driven by the `private-remote` skill |
-| `tmux-overlay` | all | The `prefix g`/`v`/`t` popups: `common/scripts/CLAUDE.md` |
+| `tmux-overlay` | all | The `prefix g`/`v`/`t` popups: `common/scripts/AGENTS.md` |
 | `auto-update` | workstation | Background system update on sway start: repos + AUR + npm, with a cooldown |
 | `chrome`, `google-chrome` | workstation | Run `google-chrome-stable`, never Chromium; e.g. `chrome --headless --screenshot=out.png file:///…` |
 | `tg`, `tg-run` | workstation | Isolated Telegram Desktop instances that appear separately in the launcher |
@@ -134,7 +134,7 @@ tmux keys and colors for tmux-agent and tmux-revive: `common/tmux/tmux.conf.tpl`
 | `stale-kernel` | workstation | Waybar indicator: the kernel was upgraded and a reboot is pending |
 | `delta-wrap` | workstation | lazygit's diff renderer: runs delta and wraps long lines behind the line numbers |
 
-How they work and why: `common/scripts/CLAUDE.md`, `workstation/scripts/CLAUDE.md`.
+How they work and why: `common/scripts/AGENTS.md`, `workstation/scripts/AGENTS.md`.
 
 ## Theming System
 
@@ -240,5 +240,7 @@ updates that repo and runs its installer.
 ## Documentation
 
 - **`docs/references.md`** — official doc links and config format notes, by tool.
-- Subfolders have their own `CLAUDE.md` for detail that only matters there; it loads
+- Subfolders have their own `AGENTS.md` for detail that only matters there; it loads
   when that tree is touched.
+- Instruction files are `AGENTS.md` only. Never add a `CLAUDE.md`: Claude Code
+  then stops reading every `AGENTS.md` in this tree.

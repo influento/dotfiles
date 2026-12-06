@@ -2,7 +2,7 @@
 # check — every lint and offline test in this repo, in one run. Not deployed.
 # Prints one line per step; a failed step prints its output after it.
 # Leaves out typescript/gate/tests/verify.sh: it makes a model call from
-# inside a project (typescript/gate/CLAUDE.md).
+# inside a project (typescript/gate/AGENTS.md).
 # Usage: ./check
 # shellcheck disable=SC2329  # lint and suite are called through step
 set -euo pipefail
@@ -28,7 +28,7 @@ step() {
 lint() {
   git ls-files -z | xargs -0 awk 'FNR==1 && /^#!.*bash/ {print FILENAME} {nextfile}' | xargs shellcheck -x
 }
-# A suite runs from the directory that holds its tests/, as its CLAUDE.md says.
+# A suite runs from the directory that holds its tests/, as its AGENTS.md says.
 suite() {
   (cd "$(dirname "$(dirname "$1")")" && bash "tests/${1##*/}")
 }

@@ -150,7 +150,7 @@ function M.suppress(path)
 end
 
 -- Where the file sits in the repository, which is what identifies it -- a bare
--- basename does not distinguish the four CLAUDE.md files in this tree. Falls back
+-- basename does not distinguish the AGENTS.md files in this tree. Falls back
 -- to a ~-relative path outside a repo.
 local function statusline(sbuf)
   local path = vim.api.nvim_buf_get_name(sbuf)

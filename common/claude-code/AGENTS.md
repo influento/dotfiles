@@ -1,7 +1,7 @@
 # Claude Code (settings)
 
 `settings.json`, its hook scripts and the plugins live here. Skills and the workbench and stack
-CLIs come from the workshop repo: the root CLAUDE.md, "Claude Code Skills".
+CLIs come from the workshop repo: the root AGENTS.md, "Claude Code Skills".
 
 ## settings.json is merged, not symlinked
 

@@ -14,7 +14,7 @@ set -euo pipefail
 #            `ov-<name>-<client>`.
 # A pane that runs ssh, a folder that does not exist here, and a program
 # that is not installed get a message instead. The design decisions behind
-# all of this: common/scripts/CLAUDE.md.
+# all of this: common/scripts/AGENTS.md.
 
 usage() {
   echo "usage: tmux-overlay -c <client> [-s repo|popup] <name> <command...> | --reap" >&2
