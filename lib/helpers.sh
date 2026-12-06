@@ -210,7 +210,8 @@ prune_dead_links() {
   local dir link target
 
   for dir in "$user_home" "${user_home}/.local/bin" "${user_home}/.local/share/applications" \
-    "${user_home}/.config" "${user_home}/.claude" "${user_home}/.claude/hooks" "${user_home}/pictures"; do
+    "${user_home}/.config" "${user_home}/.claude" "${user_home}/.claude/hooks" \
+    "${user_home}/.gemini/config" "${user_home}/.gemini/config/hooks" "${user_home}/pictures"; do
     [[ -d "$dir" ]] || continue
     for link in "$dir"/* "$dir"/.[!.]*; do
       [[ -L "$link" ]] || continue
@@ -796,10 +797,17 @@ deploy_configs() {
         done
         ;;
       # Antigravity CLI: settings.json merged (agy rewrites that file via
-      # /config and /settings — see merge_json_config).
+      # /config and /settings — see merge_json_config); hooks.json and hooks/*
+      # linked into ~/.gemini/config/.
       antigravity)
         ensure_dir "${user_home}/.gemini/antigravity-cli"
         merge_json_config "${item}/settings.json" "${user_home}/.gemini/antigravity-cli/settings.json"
+        ensure_dir "${user_home}/.gemini/config/hooks"
+        link_config "${item}/hooks.json" "${user_home}/.gemini/config/hooks.json"
+        local agy_hook
+        for agy_hook in "${item}"/hooks/*; do
+          link_config "$agy_hook" "${user_home}/.gemini/config/hooks/$(basename "$agy_hook")"
+        done
         ;;
       # Scripts are symlinked individually into ~/.local/bin/
       scripts)

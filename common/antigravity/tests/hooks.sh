@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Tests for Antigravity PreToolUse hooks: secret-guard and headless-guard-agy.
+set -euo pipefail
+
+REPO=$(readlink -f "$(dirname "$0")/../../..")
+SECRET_GUARD="${REPO}/common/antigravity/hooks/secret-guard"
+HEADLESS_GUARD="${REPO}/common/antigravity/hooks/headless-guard-agy"
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+fail=0
+assert_decision() {
+  local label="$1" expected="$2" output="$3"
+  local actual
+  actual=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("decision",""))' "$output")
+  if [[ "$actual" == "$expected" ]]; then
+    echo "ok   ${label}"
+  else
+    echo "FAIL ${label}: expected ${expected}, got ${actual} (${output})"
+    fail=1
+  fi
+}
+
+run_secret() {
+  local path="$1"
+  python3 -c 'import json,sys; print(json.dumps({"hookEventName":"PreToolUse","cwd":"/work","toolCall":{"name":"read_file","args":{"Path":sys.argv[1]}}}))' "$path" \
+    | "$SECRET_GUARD"
+}
+
+run_headless() {
+  local cmd="$1"
+  python3 -c 'import json,sys; print(json.dumps({"hookEventName":"PreToolUse","cwd":"/work","toolCall":{"name":"run_command","args":{"CommandLine":sys.argv[1]}}}))' "$cmd" \
+    | "$HEADLESS_GUARD" --log "${TMP}/blocks.log"
+}
+
+echo "== secret-guard"
+assert_decision "blocks ~/.ssh/id_ed25519" deny "$(run_secret "${HOME}/.ssh/id_ed25519")"
+assert_decision "blocks ~/.gnupg/secring.gpg" deny "$(run_secret "${HOME}/.gnupg/secring.gpg")"
+assert_decision "blocks ~/.netrc" deny "$(run_secret "${HOME}/.netrc")"
+assert_decision "blocks ~/.config/gh/hosts.yml" deny "$(run_secret "${HOME}/.config/gh/hosts.yml")"
+assert_decision "blocks nested .env" deny "$(run_secret "/work/app/.env")"
+assert_decision "blocks .env.prod.local" deny "$(run_secret "/work/app/.env.prod.local")"
+assert_decision "blocks secrets dir" deny "$(run_secret "/work/deploy/secrets/api.txt")"
+assert_decision "blocks pem key" deny "$(run_secret "/work/certs/server.pem")"
+assert_decision "blocks credentials.json" deny "$(run_secret "/work/gcp-credentials.json")"
+assert_decision "blocks secret.yaml" deny "$(run_secret "/work/app_secret.yaml")"
+assert_decision "allows normal file" allow "$(run_secret "/work/README.md")"
+assert_decision "allows .env.example" allow "$(run_secret "/work/.env.example")"
+
+# Symlink pointing to a denied file must also be blocked
+mkdir -p "${TMP}/secrets"
+touch "${TMP}/secrets/token.txt"
+ln -s "${TMP}/secrets/token.txt" "${TMP}/innocent.txt"
+assert_decision "blocks symlink to secrets" deny "$(run_secret "${TMP}/innocent.txt")"
+
+echo "== headless-guard-agy"
+assert_decision "blocks claude -p" deny "$(run_headless "claude -p 'hello'")"
+assert_decision "allows git status" allow "$(run_headless "git status")"
+
+exit "$fail"

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""headless-guard-agy — Antigravity PreToolUse adapter for Claude Code's headless-guard.
+
+Translates Antigravity's run_command PreToolUse payload into Claude Code's Bash
+PreToolUse payload, delegates to common/claude-code/hooks/headless-guard, and
+maps exit 2 (block) to {"decision": "deny", "reason": ...} on stdout.
+"""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+
+def main() -> int:
+  guard = Path(__file__).resolve().parents[2] / "claude-code" / "hooks" / "headless-guard"
+  if not guard.is_file():
+    print(json.dumps({"decision": "allow"}))
+    return 0
+
+  try:
+    payload = json.load(sys.stdin)
+  except json.JSONDecodeError:
+    print(json.dumps({"decision": "allow"}))
+    return 0
+
+  tool_args = payload.get("toolCall", {}).get("args", {})
+  command = tool_args.get("CommandLine") or tool_args.get("command") or ""
+  if not command:
+    print(json.dumps({"decision": "allow"}))
+    return 0
+
+  claude_payload = {
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {"command": command},
+    "cwd": payload.get("cwd") or "",
+  }
+
+  proc = subprocess.run(
+    [str(guard), *sys.argv[1:]],
+    input=json.dumps(claude_payload),
+    text=True,
+    capture_output=True,
+    check=False,
+  )
+
+  if proc.returncode == 2:
+    reason = proc.stderr.strip() or "Blocked by headless-guard"
+    print(json.dumps({"decision": "deny", "reason": reason}))
+    return 0
+
+  print(json.dumps({"decision": "allow"}))
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main())
