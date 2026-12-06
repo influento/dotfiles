@@ -51,9 +51,10 @@ Configs are deployed as **symlinks**. A directory `<profile>/<tool>/` links to
 - Re-running `install.sh` is safe (idempotent — existing correct symlinks are skipped)
 - Existing files are backed up with a timestamp before being replaced
 
-**Exception — app-rewritten files.** `~/.claude/settings.json` is deep-merged by
-`merge_json_config` instead of symlinked. How edits then propagate in both
-directions: `common/claude-code/AGENTS.md`.
+**Exception — app-rewritten files.** `~/.claude/settings.json` and
+`~/.gemini/antigravity-cli/settings.json` are deep-merged by `merge_json_config`
+instead of symlinked. How edits then propagate in both directions:
+`common/claude-code/AGENTS.md`.
 
 ## Tools
 
@@ -74,7 +75,7 @@ Source paths are relative to the repo. A bare directory deploys to `~/.config/<t
 | **btop** | `common/btop/` | System monitor: theme, layout, vim keys |
 | **fastfetch** | `common/fastfetch/` | System info display: modules, layout |
 | **Claude Code** | `common/claude-code/settings.json` → `~/.claude/settings.json` (merged); `hooks/*` → `~/.claude/hooks/`; `plugins/` → the `dotfiles` plugin marketplace | Settings, permissions, hooks, plugins (needs-you-card: the Done and Needs you cards of a reply, in theme colours): `common/claude-code/AGENTS.md`. Installed by Anthropic's native installer on the first run; it updates itself |
-| **Antigravity CLI** | Google's installer → `~/.local/bin/agy` | Installed on the first run (`install_antigravity`); it updates itself. The installer also adds a PATH line to `~/.profile` |
+| **Antigravity CLI** | `common/antigravity/settings.json` → `~/.gemini/antigravity-cli/settings.json` (merged); Google's installer → `~/.local/bin/agy` | Settings, permissions, editor/TUI defaults. Installed on the first run (`install_antigravity`); it updates itself. The installer also adds a PATH line to `~/.profile` |
 | **workshop** | `influento/workshop` (private, SSH), cloned beside this repo → `~/.claude/skills/<skill>`, `~/.local/bin/workbench`, `~/.local/bin/stack` | Skills and the tools a project installs, deployed by its own `install.sh`. Skipped with a warning where the clone fails (no GitHub key yet) |
 | **npm packages** | `common/npm/packages.conf` | Global npm packages, installed to `~/.local`, updated by auto-update on workstations |
 | **tmux-warp** | `influento/tmux-plugins` release (`TMUX_PLUGINS_VERSION` in `install.sh`, checked against its SHA256SUMS) → `~/.local/bin/tmux-warp`, `tmux-warp.sh` | Flash.nvim-style jump navigation for tmux: search + char modes |

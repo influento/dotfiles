@@ -795,6 +795,12 @@ deploy_configs() {
           link_config "$hook" "${user_home}/.claude/hooks/$(basename "$hook")"
         done
         ;;
+      # Antigravity CLI: settings.json merged (agy rewrites that file via
+      # /config and /settings — see merge_json_config).
+      antigravity)
+        ensure_dir "${user_home}/.gemini/antigravity-cli"
+        merge_json_config "${item}/settings.json" "${user_home}/.gemini/antigravity-cli/settings.json"
+        ;;
       # Scripts are symlinked individually into ~/.local/bin/
       scripts)
         ensure_dir "${user_home}/.local/bin"
