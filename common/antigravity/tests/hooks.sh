@@ -64,7 +64,7 @@ check=$(python3 - "$HOOKS_JSON" <<'PY'
 import json, sys
 spec = json.load(open(sys.argv[1]))["tmux-agent"]
 flat = ("SessionStart", "PreInvocation", "Stop")
-grouped = ("PreToolUse", "PostToolUse")
+grouped = ("PostToolUse",)
 problems = []
 if sorted(spec) != sorted(flat + grouped):
     problems.append("events: %s" % sorted(spec))
