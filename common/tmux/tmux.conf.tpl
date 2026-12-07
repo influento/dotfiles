@@ -114,6 +114,10 @@ set -g @skip_sessions 'ov-*'
 # `tmux-agent start --repo NAME` opens the agent in ROOT/GROUP/NAME (e.g.
 # ~/dev/infra/dotfiles); tmux-agent expands the leading ~.
 set -g @agent_repo_root '~/dev'
+# Antigravity CLI auto-compact threshold (no settings.json key yet; mirrors
+# Claude Code's autoCompactWindow: 400000 minus its 33k reserve). Set here as
+# well as .zshrc so tmux-agent hooks, start, and tmux-revive restore see it.
+set-environment -g AGY_CLI_AUTO_COMPACT_OVERRIDE 367K
 bind f run-shell -b "{ if command -v tmux-agent; then tmux-agent popup #{client_name} || tmux display-message -c '#{client_name}' 'tmux-agent popup failed'; else tmux display-message -c '#{client_name}' 'tmux-agent is not installed'; fi; } >/dev/null 2>&1 || true"
 bind o run-shell "if command -v tmux-agent >/dev/null; then tmux-agent jump; else tmux display-message 'tmux-agent is not installed'; fi"
 # Hooks: tmux-agent sets its own at index [10] and tmux-revive at [20], from
