@@ -27,7 +27,7 @@
   "group/center": {
     "orientation": "horizontal",
     "modules": [
-      "custom/claude-usage",
+      "custom/agent-usage",
       "custom/calendar"
     ]
   },
@@ -102,12 +102,12 @@
     "format-icons": ["󰂎", "󰁺", "󰁾", "󰂁", "󰁹"],
     "tooltip": false
   },
-  "custom/claude-usage": {
-    "exec": "~/.local/bin/claude-usage-status",
+  "custom/agent-usage": {
+    "exec": "~/.local/bin/agent-usage-status",
     "return-type": "json",
     "interval": 600,
     "tooltip": false,
-    "on-click": "~/.local/bin/widget-toggle claude-usage"
+    "on-click": "~/.local/bin/widget-toggle agent-usage"
   },
   "custom/settings": {
     "exec": "~/.local/bin/settings-status",

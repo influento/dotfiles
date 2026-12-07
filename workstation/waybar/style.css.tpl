@@ -52,7 +52,7 @@ window#waybar {
 #pulseaudio,
 #battery,
 #custom-usb,
-#custom-claude-usage,
+#custom-agent-usage,
 #custom-settings,
 #custom-headless,
 #custom-nosleep,
@@ -66,19 +66,19 @@ window#waybar {
   color: @@TEXT@@;
 }
 
-#custom-claude-usage.low {
+#custom-agent-usage.low {
   color: @@GREEN@@;
 }
 
-#custom-claude-usage.medium {
+#custom-agent-usage.medium {
   color: @@YELLOW@@;
 }
 
-#custom-claude-usage.high {
+#custom-agent-usage.high {
   color: @@RED@@;
 }
 
-#custom-claude-usage.error {
+#custom-agent-usage.error {
   color: @@SURFACE2@@;
 }
 
