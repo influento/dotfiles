@@ -11,6 +11,9 @@ set -euo pipefail
 NVIM_DIR=$(readlink -f "$(dirname "$0")/..")
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+# In a sandbox nvim can't write its own log and drops nvim.log in the working
+# directory, this config.
+export NVIM_LOG_FILE="$TMP/nvim.log"
 printf '# A\n\nhello\n' >"$TMP/a.md"
 printf '# B\n\nworld\n' >"$TMP/b.md"
 printf '# C\n\nnew\n' >"$TMP/c.md"
