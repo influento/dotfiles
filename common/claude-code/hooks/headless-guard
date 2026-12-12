@@ -21,6 +21,8 @@ PreToolUse (Bash, Monitor): exits 2, with MESSAGE on stderr, for a command that
   string, a trap or a script file it runs, with KILL_MESSAGE. A test script
   set TMUX_TMPDIR but kept TMUX, and its kill-server ended the main server
   (2026-12-12).
+- stops the user's tmux: `tmux-revive stop` (by any path), in the same places,
+  with STOP_MESSAGE. It has no -L/-S: it always reaches the main server.
 A private tmux server (`tmux -L`/`-S`) passes: agents test with it. For the
 kill rule, so does a tmux that both has TMUX cleared (`unset TMUX`, `env -u
 TMUX`, `env -i`, `TMUX=`) and sees TMUX_TMPDIR (exported, or set inline on
@@ -118,6 +120,15 @@ KILL_MESSAGE = {
     "kill-session": "kill-session on your main tmux server: the user's sessions live there. "
     "Close a window you opened with `tmux-agent close NAME`. " + TEST_SERVER,
 }
+# tmux-revive stop saves, then kills the main server: only the user runs it.
+STOP_MESSAGE = (
+    "tmux-revive stop kills the user's main tmux server, every session in it, and "
+    "closes their windows: only the user stops tmux this way. Close a window you "
+    "opened with `tmux-agent close NAME`; end a test server with `tmux -L NAME kill-server`."
+)
+REVIVE_WORD = re.compile(r"(?<![\w-])tmux-revive(?![\w-])")
+STOP_WORD = re.compile(r"(?<![\w-])stop(?![\w-])")
+QUOTED_REVIVE = re.compile(r"""["'](\S*/)?tmux-revive["'\s]""")
 TMUX_WORD = re.compile(r"(?<![\w-])tmux(?![\w-])")
 TYPING_WORD = re.compile(
     r"(?<![\w-])(send-keys|paste-buffer|pasteb)(?![\w-])|(?<![\w-])tmux(\s+-\S+)*\s+send(?![\w-])"
@@ -326,7 +337,9 @@ def text_banned(text, shell, depth):
     if ESCAPE in text:
         return True
     claude = CLAUDE_WORD.search(text)
-    kills = TMUX_WORD.search(text) and KILL_WORD.search(text)
+    kills = (TMUX_WORD.search(text) and KILL_WORD.search(text)) or (
+        REVIVE_WORD.search(text) and STOP_WORD.search(text)
+    )
     if not claude and not kills:
         return False
     saved, saved_isolation = cwd, isolation[:]
@@ -354,6 +367,12 @@ def text_banned(text, shell, depth):
                 and not PRIVATE_FLAG.search(ln)
             ):
                 refusal = KILL_MESSAGE[kill_name(m.group())]
+                return True
+    if not shell:
+        # The same for tmux-revive stop, which no flag points elsewhere.
+        for ln in lines:
+            if QUOTED_REVIVE.search(ln) and CALL_WORD.search(ln) and STOP_WORD.search(ln):
+                refusal = STOP_MESSAGE
                 return True
     if not claude:
         return False
@@ -484,7 +503,7 @@ def tmux_command_banned(words, private, depth):
 
 
 def segment_banned(words, depth):
-    global cwd
+    global cwd, refusal
     if len(words) >= 2 and words[0] == "cd":
         cwd = os.path.join(cwd, os.path.expanduser(words[1]))
         return False
@@ -506,6 +525,11 @@ def segment_banned(words, depth):
             return True
         if name == "tmux":
             return with_env(words[:i], lambda: tmux_banned(rest, depth))
+        if name == "tmux-revive":
+            if rest[:1] == ["stop"]:
+                refusal = STOP_MESSAGE
+                return True
+            return False
         if name == "tmux-agent":
             sub = rest[0] if rest else ""
             if sub in ("start", "send"):

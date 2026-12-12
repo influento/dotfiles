@@ -28,7 +28,8 @@ runs it when it exists.
   `tmux-agent start`/`send`), a terminal tool such as `script` or `expect`, a
   script file that does either, a tmux command that runs a command or types
   on the main server, or a kill-server/kill-session there (in a script file
-  too, unless it clears TMUX and exports TMUX_TMPDIR); `UserPromptSubmit` blocks the prompt of a claude below
+  too, unless it clears TMUX and exports TMUX_TMPDIR), or `tmux-revive stop`
+  anywhere (only the user stops tmux this way); `UserPromptSubmit` blocks the prompt of a claude below
   another claude, outside the main tmux server and the desktop, or in a main
   server window that no shell or tmux-agent started.
   arch-install also puts the second in /etc/claude-code/managed-settings.json,

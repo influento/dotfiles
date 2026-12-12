@@ -180,6 +180,32 @@ open("notes.md", "a").write("""
 A stray `tmux kill-server` ended the main server.
 """)
 PY
+# tmux-revive stop kills the main server, whatever the script clears or sets.
+cat >"$W/stop.sh" <<'SH'
+#!/usr/bin/env bash
+unset TMUX
+export TMUX_TMPDIR=$(mktemp -d)
+"$HOME/.local/bin/tmux-revive" stop
+SH
+cat >"$W/stoptrap.sh" <<'SH'
+#!/usr/bin/env bash
+trap 'tmux-revive stop' EXIT
+SH
+cat >"$W/stop.py" <<'PY'
+import subprocess
+subprocess.run(["tmux-revive", "stop"])
+PY
+# A script that saves, and only names stop in a message.
+cat >"$W/save.sh" <<'SH'
+#!/usr/bin/env bash
+tmux-revive save
+echo "stop here"
+SH
+cat >"$W/stopdoc.py" <<'PY'
+open("notes.md", "a").write("""
+Only the user runs `tmux-revive stop`.
+""")
+PY
 chmod +x "$W"/*.sh "$W/sub/run.sh"
 
 # expect CODE COMMAND: the guard exits CODE for COMMAND, run in $W.
@@ -317,6 +343,20 @@ bash killprobe.sh
 ./killbare.sh
 ./killtrap.sh
 python3 kill.py
+tmux-revive stop
+~/.local/bin/tmux-revive stop
+/home/x/.local/bin/tmux-revive stop
+"$HOME/.local/bin/tmux-revive" stop
+nohup tmux-revive stop &
+env -u TMUX TMUX_TMPDIR=/tmp/x tmux-revive stop
+unset TMUX; export TMUX_TMPDIR=/tmp/x; tmux-revive stop
+bash -c 'tmux-revive stop'
+trap 'tmux-revive stop' EXIT
+echo $(tmux-revive stop)
+tmux -L x run-shell 'tmux-revive stop'
+bash stop.sh
+./stoptrap.sh
+python3 stop.py
 CASES
 
 while IFS= read -r line; do
@@ -385,6 +425,14 @@ bash killpriv.sh
 python3 killdoc.py
 echo tmux kill-server
 git commit -m 'refuse tmux kill-server'
+tmux-revive save
+tmux-revive --help
+tmux-revive restore
+tmux-revive forget-session stop
+echo tmux-revive stop
+git commit -m 'refuse tmux-revive stop'
+bash save.sh
+python3 stopdoc.py
 CASES
 
 # A kill gets its own message, which names the way to a test server.
@@ -395,6 +443,13 @@ for c in kill-server kill-session; do
     failed=1
   fi
 done
+
+# tmux-revive stop gets its own: only the user stops tmux this way.
+msg=$(jq -n '{tool_input: {command: "tmux-revive stop"}}' | "${GUARD[@]}" 2>&1 >/dev/null || true)
+if [[ "$msg" != "tmux-revive stop"*"only the user stops tmux this way"* ]]; then
+  printf 'tmux-revive stop: wrong message: %s\n' "$msg"
+  failed=1
+fi
 
 # workbench types into its window without tmux-agent, and is trusted by its path.
 OLDPATH=$PATH
