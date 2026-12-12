@@ -6,21 +6,49 @@ set -euo pipefail
 # attaches. Without the binary a plain tmux session opens, so a failed
 # download never costs the terminal.
 #
-# A broken tmux must not cost it either: when the attach fails (a starved or
-# crashed server, tmux-revive giving up on its deadline), the same window
-# becomes a plain login shell. Exit 0 is a detach or the last session
-# ending: the window closes as before. The fallback lives here, not in
-# tmux-revive, so it also covers a broken tmux-revive. It cannot help when
-# the attach hangs instead of failing: $mod+Shift+Return opens a Ghostty that
-# never runs tmux.
+# tmux-revive attach execs the tmux client, so its exit is the client's. A
+# client that ran for a while and exits non-zero most likely lost its server
+# (a crash, a stray kill-server): every window exits at once. Each window then
+# runs the attach once more; the first one restores the snapshot onto a new
+# server, the others wait on its lock and attach. --reattach (when this
+# tmux-revive has it) lands each window on the session its tty had. One retry
+# only, so a server that keeps dying cannot loop. Whether a server still runs
+# is not asked: the windows race, and the first retry starts one.
+#
+# A broken tmux must not cost the terminal either: a failure at startup
+# (under MIN_RUN seconds), a server that takes connections but does not answer
+# (exit 3), or a failed retry make the same window a plain login shell. Exit
+# 0 is a detach or the last session ending: the window closes as before. The
+# fallback lives here, not in tmux-revive, so it also covers a broken
+# tmux-revive. It cannot help when the attach hangs instead of failing:
+# $mod+Shift+Return opens a Ghostty that never runs tmux.
+
+MIN_RUN=${TMUX_ATTACH_MIN_RUN:-5} # the tests set it
+HUNG=3                            # tmux-revive attach: the server does not answer
+RESTORE_HINT='Run tmux-attach to restore (plain tmux does not restore on its own).'
 
 fallback() {
-  printf '\ntmux-attach: %s. This is a plain shell, without tmux.\n\n' "$1" >&2
+  printf '\ntmux-attach: %s. This is a plain shell, without tmux.\n%s\n\n' "$1" "$2" >&2
   exec "${SHELL:-/bin/zsh}" -l
 }
 
-if command -v tmux-revive >/dev/null; then
-  tmux-revive attach || fallback "tmux-revive attach failed (exit $?)"
-else
-  tmux new-session -A -s main || fallback "tmux failed (exit $?)"
+if ! command -v tmux-revive >/dev/null; then
+  tmux new-session -A -s main || fallback "tmux failed (exit $?)" ''
+  exit 0
 fi
+
+rc=0
+tmux-revive attach || rc=$?
+((rc == 0)) && exit 0
+((rc == HUNG)) && fallback "the tmux server does not answer (exit ${rc})" "${RESTORE_HINT}"
+((SECONDS < MIN_RUN)) && fallback "tmux-revive attach failed (exit ${rc})" "${RESTORE_HINT}"
+
+printf '\ntmux-attach: tmux server exited, restoring\n\n' >&2
+args=(attach)
+help=$(tmux-revive --help 2>&1) || true
+[[ "${help}" == *--reattach* ]] && args+=(--reattach)
+rc=0
+tmux-revive "${args[@]}" || rc=$?
+((rc == 0)) && exit 0
+((rc == HUNG)) && fallback "the tmux server does not answer (exit ${rc})" "${RESTORE_HINT}"
+fallback "the tmux server exited and the restore failed (exit ${rc})" "${RESTORE_HINT}"
