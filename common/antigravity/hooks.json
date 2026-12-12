@@ -42,6 +42,18 @@
         "timeout": 5
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v tmux-agent >/dev/null && tmux-agent hook agy || echo '{\"decision\":\"allow\"}'",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "",

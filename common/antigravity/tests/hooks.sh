@@ -64,38 +64,50 @@ check=$(python3 - "$HOOKS_JSON" <<'PY'
 import json, sys
 spec = json.load(open(sys.argv[1]))["tmux-agent"]
 flat = ("SessionStart", "PreInvocation", "Stop")
-grouped = ("PostToolUse",)
+grouped = {"PreToolUse": ("ask_question",), "PostToolUse": ("", "*")}
 problems = []
-if sorted(spec) != sorted(flat + grouped):
+if sorted(spec) != sorted(list(flat) + list(grouped)):
     problems.append("events: %s" % sorted(spec))
 cmds = set()
+pre_cmds = set()
 for ev in flat:
     for h in spec.get(ev, []):
         if "matcher" in h or "hooks" in h:
             problems.append(ev + " must be a flat handler list")
         cmds.add(h.get("command"))
-for ev in grouped:
+for ev, matchers in grouped.items():
     for g in spec.get(ev, []):
-        if g.get("matcher") not in ("", "*"):
-            problems.append(ev + " matcher is not all tools")
+        if g.get("matcher") not in matchers:
+            problems.append("%s matcher %r not in %r" % (ev, g.get("matcher"), matchers))
         for h in g.get("hooks", []):
-            cmds.add(h.get("command"))
+            (pre_cmds if ev == "PreToolUse" else cmds).add(h.get("command"))
 if len(cmds) != 1:
-    problems.append("commands differ: %s" % cmds)
-print("; ".join(problems) if problems else "ok " + cmds.pop())
+    problems.append("non-PreToolUse commands differ: %s" % cmds)
+if len(pre_cmds) != 1:
+    problems.append("PreToolUse commands differ: %s" % pre_cmds)
+if problems:
+    print("; ".join(problems))
+else:
+    print("ok\n%s\n%s" % (cmds.pop(), pre_cmds.pop()))
 PY
 )
-if [[ "$check" == "ok "* ]]; then
+if [[ "$check" == ok$'\n'* ]]; then
   echo "ok   tmux-agent entry shape"
-  # agy reads every hook's stdout as JSON: without tmux-agent the command prints {}.
+  rest="${check#ok$'\n'}"
+  other_cmd="${rest%%$'\n'*}"
+  pre_cmd="${rest#*$'\n'}"
+  # agy reads every hook's stdout as JSON: without tmux-agent, non-PreToolUse
+  # prints {} and PreToolUse prints {"decision":"allow"} (agy treats {} as deny).
   mkdir -p "${TMP}/empty-bin"
-  out=$(PATH="${TMP}/empty-bin" /bin/sh -c "${check#ok }" </dev/null)
+  out=$(PATH="${TMP}/empty-bin" /bin/sh -c "$other_cmd" </dev/null)
   if [[ "$out" == "{}" ]]; then
     echo "ok   prints {} without tmux-agent"
   else
     echo "FAIL prints {} without tmux-agent: got '${out}'"
     fail=1
   fi
+  pre_out=$(PATH="${TMP}/empty-bin" /bin/sh -c "$pre_cmd" </dev/null)
+  assert_decision "PreToolUse allows without tmux-agent" allow "$pre_out"
 else
   echo "FAIL tmux-agent entry shape: ${check}"
   fail=1
