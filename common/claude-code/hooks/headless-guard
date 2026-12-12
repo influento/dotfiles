@@ -16,7 +16,15 @@ PreToolUse (Bash, Monitor): exits 2, with MESSAGE on stderr, for a command that
   such a file): only tmux-agent starts a session there. A script file is held
   only to typing (send-keys, paste-buffer), whatever it names, and workbench is
   trusted (TRUSTED_SCRIPTS); the prompt check holds what else it starts.
-A private tmux server (`tmux -L`/`-S`) passes: agents test with it. A claude
+- on the main tmux server, ends the user's sessions: kill-server or
+  kill-session (MAIN_KILL), or a unique prefix of them, in a command, a `-c`
+  string, a trap or a script file it runs, with KILL_MESSAGE. A test script
+  set TMUX_TMPDIR but kept TMUX, and its kill-server ended the main server
+  (2026-12-12).
+A private tmux server (`tmux -L`/`-S`) passes: agents test with it. For the
+kill rule, so does a tmux that both has TMUX cleared (`unset TMUX`, `env -u
+TMUX`, `env -i`, `TMUX=`) and sees TMUX_TMPDIR (exported, or set inline on
+the tmux or env call): it reaches a server of its own. A claude
 started in one passes this check only when no command names it; the next one
 blocks its prompt.
 
@@ -95,6 +103,21 @@ MAIN_REFUSED = {
 }
 MAIN_COMMAND_REFUSED = {"new", "new-session", "neww", "new-window", "split-window", "splitw"}
 TYPING = {"paste-buffer", "pasteb", "send", "send-keys"}
+# On the main server, commands that end the user's sessions: refused in a script
+# file too, as typing is. tmux runs any unique prefix of a name (kill-ser).
+MAIN_KILL = ("kill-server", "kill-session")
+KILL_WORD = re.compile(r"(?<![\w-])kill-se[rs][a-z]*(?![\w-])")
+QUOTED_TMUX = re.compile(r"""["'](\S*/)?tmux["'\s]""")
+TEST_SERVER = (
+    "A test server needs `tmux -L NAME` or `-S SOCKET` on every call, or `unset TMUX` "
+    "with an exported TMUX_TMPDIR: TMUX_TMPDIR doesn't help while $TMUX is set."
+)
+KILL_MESSAGE = {
+    "kill-server": "kill-server on your main tmux server: it ends every session the user has. "
+    + TEST_SERVER,
+    "kill-session": "kill-session on your main tmux server: the user's sessions live there. "
+    "Close a window you opened with `tmux-agent close NAME`. " + TEST_SERVER,
+}
 TMUX_WORD = re.compile(r"(?<![\w-])tmux(?![\w-])")
 TYPING_WORD = re.compile(
     r"(?<![\w-])(send-keys|paste-buffer|pasteb)(?![\w-])|(?<![\w-])tmux(\s+-\S+)*\s+send(?![\w-])"
@@ -137,6 +160,66 @@ in_file = 0
 last_script = ""
 # Above 0 while a trusted script is read.
 typing_ok = 0
+# Whether the tmux that runs now has TMUX cleared, and sees TMUX_TMPDIR: both
+# make the server its own. A script gets a copy; what it changes stays in it.
+isolation = [False, False]
+# The message for a refusal that is not about claude.
+refusal = None
+
+
+def kill_name(name):
+    """kill-server or kill-session, for a name tmux reads as one of them."""
+    return next((k for k in MAIN_KILL if len(name) >= 8 and k.startswith(name)), None)
+
+
+def kills_main(name, private):
+    """A command of tmux that ends the user's sessions on the main server."""
+    global refusal
+    kill = kill_name(name)
+    if kill is None or private or all(isolation):
+        return False
+    refusal = KILL_MESSAGE[kill]
+    return True
+
+
+def with_env(before, check):
+    """check(), with what the words before a command (env -u TMUX,
+    TMUX_TMPDIR=x) do to the environment it sees."""
+    saved = isolation[:]
+    for n, w in enumerate(before):
+        if w in ("TMUX=", "-i", "--ignore-environment", "--unset=TMUX", "-uTMUX") or (
+            w == "-u" and before[n + 1 : n + 2] == ["TMUX"]
+        ):
+            isolation[0] = True
+        elif w.startswith("TMUX="):
+            isolation[0] = False
+        elif w.startswith("TMUX_TMPDIR=") and len(w) > len("TMUX_TMPDIR="):
+            isolation[1] = True
+    try:
+        return check()
+    finally:
+        isolation[:] = saved
+
+
+def note_env(words):
+    """What a command that runs nothing does to TMUX and TMUX_TMPDIR for the
+    commands after it: unset, export, declare -x, or TMUX= on its own (TMUX is
+    exported already). TMUX_TMPDIR=x on its own is not exported: it does not count."""
+    if not words:
+        return
+    if words[0] == "unset" and "TMUX" in words[1:]:
+        isolation[0] = True
+        return
+    exported = words[0] == "export" or (words[0] in ("declare", "typeset") and "-x" in words[1:])
+    if not exported and not all(re.match(r"\w+=", w) for w in words):
+        return
+    for w in words[1:] if exported else words:
+        if w == "TMUX=":
+            isolation[0] = True
+        elif w.startswith("TMUX="):
+            isolation[0] = False
+        elif exported and (w == "TMUX_TMPDIR" or (w.startswith("TMUX_TMPDIR=") and len(w) > len("TMUX_TMPDIR="))):
+            isolation[1] = True
 
 
 def strip_heredocs(text):
@@ -239,12 +322,14 @@ def is_shell_text(text, name=""):
 
 def text_banned(text, shell, depth):
     """Whether a script or a -c string runs or drives claude."""
-    global cwd
+    global cwd, refusal
     if ESCAPE in text:
         return True
-    if not CLAUDE_WORD.search(text):
+    claude = CLAUDE_WORD.search(text)
+    kills = TMUX_WORD.search(text) and KILL_WORD.search(text)
+    if not claude and not kills:
         return False
-    saved = cwd
+    saved, saved_isolation = cwd, isolation[:]
     try:
         # Line by line: shlex can lose a long file's quotes, and then reads a
         # string as commands.
@@ -256,8 +341,22 @@ def text_banned(text, shell, depth):
                 return True
     finally:
         cwd = saved
+        isolation[:] = saved_isolation
     lines = [ln.strip() for ln in text.split("\n")]
     lines = [ln for ln in lines if not ln.startswith(("#", "//"))]
+    if not shell and kills and not all(isolation):
+        # Code calls tmux with its name in quotes, on the line of the call
+        # (["tmux", "kill-server"], "tmux kill-server"); text it writes does neither.
+        for ln in lines:
+            m = KILL_WORD.search(ln)
+            if (
+                QUOTED_TMUX.search(ln) and CALL_WORD.search(ln) and m and kill_name(m.group())
+                and not PRIVATE_FLAG.search(ln)
+            ):
+                refusal = KILL_MESSAGE[kill_name(m.group())]
+                return True
+    if not claude:
+        return False
     if not shell:
         # Code names a program in quotes and calls it; prose it writes, such
         # as a doc that mentions `claude -p`, does neither.
@@ -357,6 +456,8 @@ def tmux_command_banned(words, private, depth):
             i += 2 if args[i] in TMUX_VALUE_FLAGS else 1
     if rest and banned(" ".join(rest), depth + 1):
         return True
+    if kills_main(name, private):
+        return True
     if private or (in_file and (name not in TYPING or typing_ok)):
         return False
     if name in MAIN_REFUSED or (name in MAIN_COMMAND_REFUSED and rest):
@@ -387,6 +488,9 @@ def segment_banned(words, depth):
     if len(words) >= 2 and words[0] == "cd":
         cwd = os.path.join(cwd, os.path.expanduser(words[1]))
         return False
+    note_env(words)
+    if len(words) >= 2 and words[0] == "trap":
+        return banned(words[1], depth + 1)
     wrapped = False
     for i, word in enumerate(words):
         if word in KEYWORDS or re.match(r"\w+=", word):
@@ -401,7 +505,7 @@ def segment_banned(words, depth):
         if name in PTY_TOOLS:
             return True
         if name == "tmux":
-            return tmux_banned(rest, depth)
+            return with_env(words[:i], lambda: tmux_banned(rest, depth))
         if name == "tmux-agent":
             sub = rest[0] if rest else ""
             if sub in ("start", "send"):
@@ -420,12 +524,12 @@ def segment_banned(words, depth):
         if name == "command" and rest[:1] in (["-v"], ["-V"]):
             return False
         if name in SHELLS or INTERPRETERS.fullmatch(name):
-            return program_banned(name, rest, depth)
+            return with_env(words[:i], lambda: program_banned(name, rest, depth))
         if name in WRAPPERS:
             wrapped = True
             continue
         text = script_file(word, search_path=True)
-        if text is not None and file_banned(text, word, depth):
+        if text is not None and with_env(words[:i], lambda: file_banned(text, word, depth)):
             return True
         if not wrapped:
             return False
@@ -604,7 +708,7 @@ def prompt_blocked(pid, proc="/proc", main=MAIN_SOCKET):
     return "no tmux"
 
 
-def report(log, event, what):
+def report(log, event, what, title="An agent tried to run Claude"):
     """A line in the block log, and a notification when the log is the real one."""
     try:
         path = log or f"{HOME}/.local/state/headless-guard/blocks.log"
@@ -621,7 +725,7 @@ def report(log, event, what):
         env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/bus")
         subprocess.Popen(
             ["notify-send", "-u", "critical", "-a", "headless-guard",
-             "An agent tried to run Claude", what[:300]],
+             title, what[:300]],
             env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, start_new_session=True,
         )
@@ -642,8 +746,8 @@ def main():
     cwd = event.get("cwd") or cwd
     command = event.get("tool_input", {}).get("command", "")
     if banned(command):
-        report(log, event, command)
-        print(MESSAGE, file=sys.stderr)
+        report(log, event, command, *(["An agent tried to end tmux sessions"] if refusal else []))
+        print(refusal or MESSAGE, file=sys.stderr)
         sys.exit(2)
 
 

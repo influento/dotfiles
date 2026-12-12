@@ -138,6 +138,48 @@ SH
 cat >"$W/ok.py" <<'PY'
 print("hello")
 PY
+# kill-server on the main server from a script (2026-12-12): TMUX_TMPDIR set,
+# TMUX kept, so the bare tmux calls reach the main server.
+cat >"$W/killprobe.sh" <<'SH'
+#!/usr/bin/env bash
+export TMUX_TMPDIR=$(mktemp -d)
+tmux new-session -d -s t -x 80 -y 24 "sleep 300"
+tmux kill-server
+SH
+# workbench's tests: TMUX cleared and TMUX_TMPDIR exported, a server of its own.
+cat >"$W/killiso.sh" <<'SH'
+#!/usr/bin/env bash
+unset TMUX TMUX_PANE
+export TMUX_TMPDIR="$TMP/tmux"
+tmux -f /dev/null new-session -d -s t "sleep 300"
+tmux kill-server
+SH
+# TMUX_TMPDIR on its own line, not exported: tmux does not see it.
+cat >"$W/killbare.sh" <<'SH'
+#!/usr/bin/env bash
+unset TMUX
+TMUX_TMPDIR=/tmp/x
+tmux kill-server
+SH
+cat >"$W/killtrap.sh" <<'SH'
+#!/usr/bin/env bash
+trap 'tmux kill-server' EXIT
+SH
+cat >"$W/killpriv.sh" <<'SH'
+#!/usr/bin/env bash
+tmux -L x kill-server
+# then tmux kill-server, in a comment
+SH
+cat >"$W/kill.py" <<'PY'
+import subprocess
+subprocess.run(["tmux", "kill-server"])
+PY
+# Code that writes text about it runs nothing.
+cat >"$W/killdoc.py" <<'PY'
+open("notes.md", "a").write("""
+A stray `tmux kill-server` ended the main server.
+""")
+PY
 chmod +x "$W"/*.sh "$W/sub/run.sh"
 
 # expect CODE COMMAND: the guard exits CODE for COMMAND, run in $W.
@@ -259,6 +301,22 @@ bin/other
 python3 drive.py
 python3 multi.py
 ./escape.sh
+tmux kill-server
+tmux kill-ser
+tmux -f /dev/null kill-server
+tmux kill-session -t x
+tmux kill-ses -t x
+tmux new-window -d \\; kill-server
+bash -c 'tmux kill-server'
+trap 'tmux kill-server' EXIT
+TMUX_TMPDIR=/tmp/x tmux kill-server
+env -u TMUX tmux kill-server
+TMUX=foo TMUX_TMPDIR=/tmp/x tmux kill-server
+unset TMUX; TMUX_TMPDIR=/tmp/x; tmux kill-server
+bash killprobe.sh
+./killbare.sh
+./killtrap.sh
+python3 kill.py
 CASES
 
 while IFS= read -r line; do
@@ -315,7 +373,28 @@ go test ./...
 tmux -L x new-window -d -e ZDOTDIR=/tmp/x
 bash privtype.sh
 ./opens.sh
+tmux -L x kill-session -t x
+tmux -S /tmp/s kill-ses -t x
+env -u TMUX TMUX_TMPDIR=/tmp/x tmux kill-server
+env -i TMUX_TMPDIR=/tmp/x tmux kill-server
+TMUX= TMUX_TMPDIR=/tmp/x tmux kill-server
+unset TMUX; export TMUX_TMPDIR=/tmp/x; tmux kill-server
+unset TMUX; bash killprobe.sh
+bash killiso.sh
+bash killpriv.sh
+python3 killdoc.py
+echo tmux kill-server
+git commit -m 'refuse tmux kill-server'
 CASES
+
+# A kill gets its own message, which names the way to a test server.
+for c in kill-server kill-session; do
+  msg=$(jq -n --arg c "tmux $c" '{tool_input: {command: $c}}' | "${GUARD[@]}" 2>&1 >/dev/null || true)
+  if [[ "$msg" != "$c on your main tmux server"*"tmux -L NAME"* ]]; then
+    printf 'tmux %s: wrong message: %s\n' "$c" "$msg"
+    failed=1
+  fi
+done
 
 # workbench types into its window without tmux-agent, and is trusted by its path.
 OLDPATH=$PATH
