@@ -4,6 +4,7 @@
   "vimInsertFirst": false,
   "altScreenMode": "always",
   "colorScheme": "terminal",
+  "showFeedbackSurvey": false,
   "permissions": {
     "allow": [
       "command(*)"
