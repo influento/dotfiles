@@ -56,6 +56,7 @@ window#waybar {
 #custom-settings,
 #custom-headless,
 #custom-nosleep,
+#custom-voice,
 #custom-stale-kernel,
 #custom-power,
 #tray {
@@ -161,6 +162,27 @@ window#waybar {
   padding: 0;
   margin: 0;
   min-width: 0;
+}
+
+/* Dictation status (signal 13). idle prints no
+   text, so waybar hides the module */
+#custom-voice.recording {
+  color: @@RED@@;
+  font-weight: bold;
+}
+
+#custom-voice.recording-muted {
+  color: @@PEACH@@;
+  font-weight: bold;
+}
+
+#custom-voice.transcribing {
+  color: @@YELLOW@@;
+}
+
+#custom-voice.error {
+  color: @@BASE@@;
+  background-color: @@RED@@;
 }
 
 /* Stays visible in every state: the case worth noticing is suspend being

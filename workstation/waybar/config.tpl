@@ -10,6 +10,7 @@
     "group/center"
   ],
   "modules-right": [
+    "custom/voice",
     "custom/headless",
     "custom/nosleep",
     "pulseaudio",
@@ -120,6 +121,13 @@
     "exec": "~/.local/bin/stale-kernel",
     "return-type": "json",
     "interval": 60,
+    "tooltip": true
+  },
+  "custom/voice": {
+    "exec": "~/.local/bin/voice-status",
+    "return-type": "json",
+    "interval": 2,
+    "signal": 13,
     "tooltip": true
   },
   "custom/headless": {
