@@ -23,7 +23,7 @@ unbind -n C-MouseDrag1Empty
 # and selects on its own, and in any other pane a left drag selects in copy
 # mode and its end copies to the clipboard. The release after a dropped drag
 # still goes to the program, which saw the press. A pane in copy mode takes
-# mouse keys from copy-mode-vi, not root. Test: common/tmux/tests/mouse.sh
+# mouse keys from copy-mode-vi, not root.
 bind -n MouseDrag1Pane if -F '#{==:#{pane_current_command},tmux-agent}' '' \
   "if -F '#{||:#{pane_in_mode},#{mouse_any_flag}}' 'send -M' 'copy-mode -M'"
 bind -n MouseDrag3Pane if -F '#{==:#{pane_current_command},tmux-agent}' '' 'send -M'
