@@ -244,6 +244,7 @@ exec ~/.local/bin/settings-epp restore
 exec swayosd-server
 exec network-agent
 exec launcher --daemon
+exec voice-overlay
 exec env DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus dropbox
 # Screenshots and recordings live for one session: clear the previous session's
 # on start. exec, not exec_always -- a config reload must not wipe them mid-session.
