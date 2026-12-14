@@ -15,18 +15,20 @@ set -g mouse on
 # a little leaves a stray 1x1 one. Keep the mouse, drop that.
 unbind -n C-MouseDrag1Pane
 unbind -n C-MouseDrag1Empty
-# A held-button drag never reaches a pane, so no drag-to-select either; a
-# click (press and release) still does. A terminal that keeps a button as
-# held (Ghostty after a VNC session lost its release) sends every move as a
-# drag, and fzf in tmux-agent's panel reads each one as a click. An unbound
-# mouse key goes to the pane: the drags are bound to nothing. The release
-# after a drag still goes to a program, which saw the press. A pane in copy
-# mode takes mouse keys from copy-mode-vi, not root: there the drag would
-# select, and its end copy and leave. Test: common/tmux/tests/mouse.sh
-bind -n MouseDrag1Pane ''
-bind -n MouseDrag3Pane ''
-bind -T copy-mode-vi MouseDrag1Pane ''
-bind -T copy-mode-vi MouseDragEnd1Pane ''
+# A held-button drag never reaches tmux-agent's panel or picker; a click
+# (press and release) still does. A terminal that keeps a button as held
+# (Ghostty after a VNC session lost its release) sends every move as a drag,
+# and fzf there reads each one as a click. Elsewhere a drag does what tmux's
+# default does: a program with the mouse on (Claude Code, agy, nvim) gets it
+# and selects on its own, and in any other pane a left drag selects in copy
+# mode and its end copies to the clipboard. The release after a dropped drag
+# still goes to the program, which saw the press. A pane in copy mode takes
+# mouse keys from copy-mode-vi, not root. Test: common/tmux/tests/mouse.sh
+bind -n MouseDrag1Pane if -F '#{==:#{pane_current_command},tmux-agent}' '' \
+  "if -F '#{||:#{pane_in_mode},#{mouse_any_flag}}' 'send -M' 'copy-mode -M'"
+bind -n MouseDrag3Pane if -F '#{==:#{pane_current_command},tmux-agent}' '' 'send -M'
+bind -T copy-mode-vi MouseDrag1Pane { select-pane ; send -X begin-selection }
+bind -T copy-mode-vi MouseDragEnd1Pane send -X copy-pipe-and-cancel 'command -v wl-copy >/dev/null && exec wl-copy; cat >/dev/null'
 set -g base-index 1
 setw -g pane-base-index 1
 set -g renumber-windows on

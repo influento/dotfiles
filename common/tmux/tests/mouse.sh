@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Mouse in panes: a click (press and release) reaches the program in the pane,
-# a held-button drag never does, and a drag in copy mode leaves copy mode on.
+# a held-button drag never reaches tmux-agent's panel, reaches any other
+# program that uses the mouse, and in a shell pane or copy mode a left drag
+# selects and copies.
 # A terminal that keeps a button as held (Ghostty after a VNC session lost its
 # release) sends every move as a drag; a program with the mouse on (fzf in
 # tmux-agent's panel) would read each one as a click.
+# The panel is told by its command (argv[0]): the pane program run as
+# tmux-agent stands in for it.
 # A private tmux server loads tmux.conf.tpl (colors filled with one dummy),
 # with HOME and PATH of its own: nothing touches the user's server, clipboard
 # or tmux-agent. A pty client sends SGR mouse sequences as a terminal does.
@@ -24,18 +28,21 @@ mkdir -p "$TMP/home/.config/tmux" "$TMP/bin"
 # screen in front of the pane, and it takes all input.
 : >"$TMP/home/.config/tmux/palette.conf"
 sed 's/@@[A-Z0-9_]*@@/#000000/g' "$TPL" >"$TMP/tmux.conf"
-# copy-pipe must not reach the real clipboard.
-printf '#!/bin/sh\ncat >/dev/null\n' >"$TMP/bin/wl-copy"
+# copy-pipe must not reach the real clipboard: the stub keeps what it gets.
+printf '#!/bin/sh\ncat >"%s"\n' "$TMP/clip" >"$TMP/bin/wl-copy"
 chmod +x "$TMP/bin/wl-copy"
 T() { env -i HOME="$TMP/home" PATH="$TMP/bin:/usr/bin:/bin" TERM=xterm-256color tmux -S "$SOCK" "$@"; }
 
-# The pane's program: turns on mouse modes 1000, 1002 and 1006 (fzf's) and
-# writes each mouse event it reads as "<button><M|m>" on a line of its own.
+# The pane's program: turns on mouse modes 1000, 1002 and 1006 (fzf's), or
+# with "nomouse" none, and writes each mouse event it reads as
+# "<button><M|m>" on a line of its own. It prints a line of text to select.
 cat >"$TMP/pane.py" <<'PY'
 import os, re, sys, termios, tty
 log = sys.argv[1]
 tty.setraw(0)
-os.write(1, b"\x1b[?1000h\x1b[?1002h\x1b[?1006h")
+os.write(1, b"\x1b[10;1Hselect me please here\r\n")
+if sys.argv[2:] != ["nomouse"]:
+    os.write(1, b"\x1b[?1000h\x1b[?1002h\x1b[?1006h")
 open(log + ".ready", "w").close()
 buf = b""
 while True:
@@ -88,13 +95,16 @@ check() {
   fi
 }
 
-# A fresh session running the pane program; waits until it has turned the
-# mouse on.
+# A fresh session running the pane program, as tmux-agent with "panel";
+# waits until it has turned the mouse on.
 session() {
   T kill-server 2>/dev/null || true
   LOG="$TMP/log.$1"
   rm -f "$LOG" "$LOG.ready"
-  T -f "$TMP/tmux.conf" new-session -d -s t -x 80 -y 24 "python3 $TMP/pane.py $LOG" 2>/dev/null
+  rm -f "$TMP/clip"
+  local cmd="python3 $TMP/pane.py $LOG ${2:-}"
+  [[ "${2:-}" == panel ]] && cmd="exec -a tmux-agent python3 $TMP/pane.py $LOG"
+  T -f "$TMP/tmux.conf" new-session -d -s t -x 80 -y 24 "$cmd" 2>/dev/null
   for _ in $(seq 50); do
     [[ -e "$LOG.ready" ]] && break
     python3 -c 'import time; time.sleep(0.1)'
@@ -108,20 +118,38 @@ session click
 client '\x1b[<0;20;10M' '\x1b[<0;20;10m'
 check "a left click reaches the pane" '[[ "$(tr "\n" " " <"$LOG")" == "0M 0m " ]]'
 
-session drag1
+session drag1 panel
 client '\x1b[<0;20;10M' '\x1b[<32;24;10M' '\x1b[<32;28;12M' '\x1b[<0;28;12m'
-check "a left drag reaches the pane as press and release only" \
+check "a left drag reaches tmux-agent's panel as press and release only" \
   '! grep -q "^32" "$LOG" && grep -qx 0M "$LOG" && grep -qx 0m "$LOG"'
 
-session drag3
+session drag3 panel
 client '\x1b[<2;20;10M' '\x1b[<34;24;10M' '\x1b[<34;28;12M' '\x1b[<2;28;12m'
-check "a right drag reaches the pane as press and release only" \
+check "a right drag reaches tmux-agent's panel as press and release only" \
   '! grep -q "^34" "$LOG" && grep -qx 2M "$LOG" && grep -qx 2m "$LOG"'
 
-# Copy mode: a drag no longer selects, and its end must not copy and leave.
-session copy
-T copy-mode -t t
+# Any other program with the mouse on (Claude Code, agy) gets the drags.
+session app
 client '\x1b[<0;20;10M' '\x1b[<32;24;10M' '\x1b[<32;28;12M' '\x1b[<0;28;12m'
-check "a drag in copy mode leaves copy mode on" '[[ "$(T display -p -t t "#{pane_in_mode}")" == 1 ]]'
+check "a left drag reaches any other mouse program" '[[ "$(grep -c "^32M" "$LOG")" == 2 ]]'
+
+session app3
+client '\x1b[<2;20;10M' '\x1b[<34;24;10M' '\x1b[<34;28;12M' '\x1b[<2;28;12m'
+check "a right drag reaches any other mouse program" '[[ "$(grep -c "^34M" "$LOG")" == 2 ]]'
+
+# A pane whose program has the mouse off: a left drag selects and copies.
+session shell nomouse
+client '\x1b[<0;1;11M' '\x1b[<32;4;11M' '\x1b[<32;9;11M' '\x1b[<0;9;11m'
+python3 -c 'import time; time.sleep(0.5)'
+check "a left drag in a shell pane copies what it selects" '[[ "$(cat "$TMP/clip" 2>/dev/null)" == "select me" ]]'
+check "and leaves copy mode" '[[ "$(T display -p -t t "#{pane_in_mode}")" == 0 ]]'
+
+# Copy mode, entered by the client (before it attaches, the pane has another
+# height): a drag selects, its end copies and leaves.
+session copy nomouse
+client '\x1b[<64;1;11M' '\x1b[<0;1;11M' '\x1b[<32;4;11M' '\x1b[<32;9;11M' '\x1b[<0;9;11m'
+python3 -c 'import time; time.sleep(0.5)'
+check "a drag in copy mode copies what it selects" '[[ "$(cat "$TMP/clip" 2>/dev/null)" == "select me" ]]'
+check "and leaves copy mode" '[[ "$(T display -p -t t "#{pane_in_mode}")" == 0 ]]'
 
 exit "$fail"
