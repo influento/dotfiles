@@ -126,10 +126,37 @@ ensure_swaysock() {
   if [[ -n "${SWAYSOCK:-}" && -S "${SWAYSOCK}" ]]; then
     return 0
   fi
-  local sock
-  sock="$(find "${RUNTIME_DIR}" -maxdepth 1 -type s -name 'sway-ipc.*.sock' 2>/dev/null | head -n1)"
-  [[ -n "${sock}" ]] || die "no sway IPC socket found — is sway running?"
-  export SWAYSOCK="${sock}"
+  local socks=() sock
+  for sock in "${RUNTIME_DIR}"/sway-ipc.*.sock; do
+    [[ -S "${sock}" ]] && socks+=("${sock}")
+  done
+  [[ ${#socks[@]} -gt 0 ]] || die "no sway IPC socket found — is sway running?"
+  if [[ ${#socks[@]} -eq 1 ]]; then
+    export SWAYSOCK="${socks[0]}"
+    return 0
+  fi
+  # Nested sways (an agent's test session) put their sockets here too, and
+  # list only virtual outputs. The desktop's sway descends from the leader of
+  # a logind session on a seat; a nested one descends from a tmux server.
+  local leaders=() sid pid leader
+  while read -r sid _; do
+    [[ -n "$(loginctl show-session "${sid}" -p Seat --value 2>/dev/null)" ]] || continue
+    leaders+=("$(loginctl show-session "${sid}" -p Leader --value 2>/dev/null)")
+  done < <(loginctl list-sessions --no-legend 2>/dev/null)
+  for sock in "${socks[@]}"; do
+    pid="${sock%.sock}"
+    pid="${pid##*.}"
+    while [[ "${pid}" =~ ^[0-9]+$ && "${pid}" -gt 1 ]]; do
+      for leader in "${leaders[@]}"; do
+        if [[ "${pid}" == "${leader}" ]]; then
+          export SWAYSOCK="${sock}"
+          return 0
+        fi
+      done
+      pid="$(ps -o ppid= -p "${pid}" 2>/dev/null | tr -d ' ')"
+    done
+  done
+  die "${#socks[@]} sway IPC sockets and none is the seat session's sway — set SWAYSOCK"
 }
 
 output_names() {

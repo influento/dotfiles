@@ -33,13 +33,15 @@ cat >"$TMP/bin/swaymsg" <<'EOF'
 # shellcheck disable=SC2016,SC2034,SC2329  # each check is a string that check() evals
 set -euo pipefail
 R="$XDG_RUNTIME_DIR"
+outputs="$R/outputs"
+[[ "${SWAYSOCK:-}" == *.500.sock ]] && outputs="$R/outputs-nested"
 if [[ "$1" == -t ]]; then
   case "$2" in
     get_outputs) python3 -c '
 import json, sys
 rows = [l.split() for l in open(sys.argv[1]) if l.strip()]
 print(json.dumps([{"name": n, "active": a == "1", "power": p == "1"} for n, a, p in rows]))
-' "$R/outputs" ;;
+' "$outputs" ;;
     get_workspaces) python3 -c '
 import json, sys
 rows = [l.split() for l in open(sys.argv[1]) if l.strip()]
@@ -94,6 +96,30 @@ EOF
 cat >"$TMP/bin/pgrep" <<'EOF'
 #!/usr/bin/env bash
 [[ "${FAKE_LOCKED:-0}" == 1 ]]
+EOF
+
+# Sessions: 1 is the seat's, led by login 675, the parent of the session's
+# sway 836; 8 is an SSH login. Sway 500 is nested, under 400 (a tmux server).
+cat >"$TMP/bin/loginctl" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  "list-sessions --no-legend") printf '1 1000 u seat0 675 user tty1 no -\n8 1000 u - 900 user - no -\n' ;;
+  "show-session 1 -p Seat --value") echo seat0 ;;
+  "show-session 1 -p Leader --value") echo 675 ;;
+  "show-session 8 -p Seat --value") echo ;;
+  "show-session 8 -p Leader --value") echo 900 ;;
+esac
+EOF
+
+cat >"$TMP/bin/ps" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$*" =~ ^-o\ ppid=\ -p\ ([0-9]+)$ ]]; then
+  case "${BASH_REMATCH[1]}" in
+    836) echo 675 ;; 500) echo 400 ;; 675 | 400) echo 1 ;; *) exit 1 ;;
+  esac
+  exit 0
+fi
+exec /usr/bin/ps "$@"
 EOF
 
 printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/bin/nosleep"
@@ -219,6 +245,24 @@ headless_session "HDMI-A-1 0 0"
 run dpms on
 check "dpms on runs no hook" '[[ ! -e "$R/hooks-ran" ]]'
 rm -rf "$hooks"
+
+# --- on over SSH, with a nested sway's socket beside the session's
+# Over SSH no SWAYSOCK says which sway is the desktop. A nested sway (an
+# agent's test session) lists only its own virtual output: picking it gives
+# "no physical output found". Both creation orders, so the folder's listing
+# order cannot pick the right one by luck.
+for order in "500 836" "836 500"; do
+  headless_session "HDMI-A-1 1 1"
+  rm -f "$R/headless.output" "$R/wayvnc-active" "$R/sway-ipc.0.sock"
+  printf '1 HDMI-A-1\n4 HDMI-A-1\n9 HEADLESS-2\n' >"$R/ws"
+  echo "HEADLESS-1 1 1" >"$R/outputs-nested"
+  for pid in $order; do
+    python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$R/sway-ipc.1000.${pid}.sock"
+  done
+  run on
+  check "on over SSH drives the session's sway, not a nested one (created ${order})" \
+    '[[ -e "$R/unit-started" ]] && ! grep -q "no physical output" "$TMP/err"'
+done
 
 # --- bound workspace with a view-only marker
 # serve runs with the sway and wayvnc lookups stubbed, systemd-run logging its
