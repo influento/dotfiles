@@ -60,6 +60,9 @@ bindsym --to-code $mod+Shift+Return exec ghostty -e zsh -l
 bindsym --to-code $mod+d exec $menu
 bindsym --to-code $mod+Shift+q kill
 bindsym --to-code Mod4+v exec ~/.local/bin/cliphist-pick
+# Dictation toggle: first press records, second types the text into the window
+# focused at the start (copies it if focus moved).
+bindsym --to-code --no-repeat $mod+v exec ~/.local/bin/voice-dictate
 bindsym --to-code $mod+Escape exec ~/.local/bin/lock
 
 # Headless mode: disable the monitor and serve the session over VNC instead.
