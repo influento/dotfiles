@@ -9,7 +9,7 @@ six-repo architecture:
 2. **debian-server** — Debian server installer (system-level only)
 3. **dotfiles** (this repo) — User-level configuration (shell, editor, tools, desktop)
 4. **gtk-widgets** — Custom GTK4 widgets (Python + PyGObject)
-5. **tmux-plugins** — tmux plugins as Go binaries: tmux-warp, tmux-agent, tmux-revive; one release, pinned in `install.sh`
+5. **tmux-plugins** — tmux plugins as Go binaries: tmux-warp, jobgate, tmux-agent, tmux-revive; one release, pinned in `install.sh`
 6. **workshop** (private) — agent skills and the tools a project installs (workbench, stack, the gates); cloned beside this repo and installed by its own `install.sh`
 
 OS repositories are responsible only for system-level concerns: base installation,
@@ -79,6 +79,8 @@ Source paths are relative to the repo. A bare directory deploys to `~/.config/<t
 | **workshop** | `influento/workshop` (private, SSH), cloned beside this repo → `~/.claude/skills/<skill>`, `~/.local/bin/workbench`, `~/.local/bin/stack` | Skills and the tools a project installs, deployed by its own `install.sh`. Skipped with a warning where the clone fails (no GitHub key yet) |
 | **npm packages** | `common/npm/packages.conf` | Global npm packages, installed to `~/.local`, updated by auto-update on workstations |
 | **tmux-warp** | `influento/tmux-plugins` release (`TMUX_PLUGINS_VERSION` in `install.sh`, checked against its SHA256SUMS) → `~/.local/bin/tmux-warp`, `tmux-warp.sh` | Flash.nvim-style jump navigation for tmux: search + char modes |
+| **jobgate** | the same `influento/tmux-plugins` release → `~/.local/bin/jobgate` | Agents' heavy jobs (`jobgate run -- CMD`: nice 19, beside each other) and precise measurements (`jobgate run --exclusive -- CMD`: alone). tmux-agent tells agent sessions how to use it. agy's sandbox may read and write its folders: grants with this machine's paths, added to agy's `settings.json` at deploy (`agy_sandbox_grants`) |
+| **user tmpfiles** | `common/user-tmpfiles.d/` | Makes jobgate's folders at each login (`systemd-tmpfiles-setup.service`, user, enabled by `install.sh`): agy's sandbox cannot make them |
 | **scripts** | `common/scripts/*` → `~/.local/bin/` | See [Scripts](#scripts) |
 
 ### Workstation only

@@ -22,13 +22,14 @@ source "${DOTFILES_DIR}/lib/theme.sh"
 source "${DOTFILES_DIR}/lib/reminders.sh"
 
 # --- Pinned releases ---
-# influento/tmux-plugins: one tag for tmux-warp, tmux-agent and tmux-revive.
+# influento/tmux-plugins: one tag for tmux-warp, jobgate, tmux-agent and
+# tmux-revive.
 # The sha256 is that of the release's SHA256SUMS, which every asset is
 # checked against. tmux.conf, settings.json and the zsh config call these
 # binaries, so a new tag is pinned in the same commit as their changes.
 readonly TMUX_PLUGINS_REPO=influento/tmux-plugins
-readonly TMUX_PLUGINS_VERSION=v0.5.1
-readonly TMUX_PLUGINS_SHA256=741a0dd3adc6a944aef5c24e13195796968cad9e1833c1447352dd2bf23881bc
+readonly TMUX_PLUGINS_VERSION=v0.6.1
+readonly TMUX_PLUGINS_SHA256=6d7e20b5445260cb9f5e4053f7497c19d9887f4d25d58ddb62e81c39f3ddcbb0
 
 # --- Defaults ---
 PROFILE=""
@@ -136,8 +137,9 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   log_info "  claude-code: install via Anthropic native installer if missing (self-updates)"
   log_info "  claude-code plugins: add the dotfiles marketplace, install its plugins (skipped without claude)"
   log_info "  antigravity: install agy via Google's installer if missing (self-updates)"
+  log_info "  user tmpfiles: enable systemd-tmpfiles-setup.service (user), make jobgate's folders"
   log_info "  workshop: clone/update the private repo over SSH (skipped without access), run its installer"
-  log_info "  tmux-plugins ${TMUX_PLUGINS_VERSION} (SHA256SUMS ${TMUX_PLUGINS_SHA256:0:12}…): tmux-warp"
+  log_info "  tmux-plugins ${TMUX_PLUGINS_VERSION} (SHA256SUMS ${TMUX_PLUGINS_SHA256:0:12}…): tmux-warp, jobgate"
   if [[ "$PROFILE" == "workstation" ]]; then
     log_info "  workstation configs: $(list_config_dirs "${DOTFILES_DIR}/workstation")"
     log_info "  tmux-plugins ${TMUX_PLUGINS_VERSION}: tmux-agent, tmux-revive"
@@ -169,6 +171,7 @@ fi
 
 # Deploy common configs (all profiles)
 deploy_configs "${DOTFILES_DIR}/common" "$USER_HOME" "common"
+setup_user_tmpfiles "$USER_HOME"
 link_debian_names "$USER_HOME"
 install_npm_packages "${DOTFILES_DIR}/common/npm/packages.conf"
 install_claude_code
@@ -178,6 +181,8 @@ install_workshop "$USER_HOME"
 log_section "Installing tmux-plugins ${TMUX_PLUGINS_VERSION}"
 install_release_binary "$USER_HOME" "$TMUX_PLUGINS_REPO" tmux-warp \
   "$TMUX_PLUGINS_VERSION" "$TMUX_PLUGINS_SHA256" tmux-warp.sh
+install_release_binary "$USER_HOME" "$TMUX_PLUGINS_REPO" jobgate \
+  "$TMUX_PLUGINS_VERSION" "$TMUX_PLUGINS_SHA256"
 
 # Deploy workstation configs (workstation profile only)
 if [[ "$PROFILE" == "workstation" ]]; then

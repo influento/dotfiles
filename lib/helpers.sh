@@ -191,6 +191,56 @@ PY
   log_info "Wrote: $target (from $src)"
 }
 
+# Print agy's tracked settings.json with permission grants for jobgate's
+# folders added to permissions.allow. agy's terminal sandbox hides both
+# folders, so a sandboxed `jobgate run` would gate apart from every other job.
+# A grant takes an absolute path only (no ~ or $VAR), so the paths are this
+# machine's and stay out of the tracked file. The folders must exist: the
+# sandbox cannot create them (common/user-tmpfiles.d/jobgate.conf does).
+# Usage: agy_sandbox_grants "/path/to/settings.json" "/home/username"
+agy_sandbox_grants() {
+  local src="$1" user_home="$2"
+  local runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/jobgate"
+  local state="${XDG_STATE_HOME:-${user_home}/.local/state}/jobgate"
+
+  if ! command -v python3 &>/dev/null; then
+    log_warn "python3 not found — agy's sandbox gets no grants for jobgate's folders"
+    cat "$src"
+    return 0
+  fi
+  python3 - "$src" "$runtime" "$state" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    settings = json.load(handle)
+allow = settings.setdefault("permissions", {}).setdefault("allow", [])
+for folder in sys.argv[2:]:
+    for tool in ("read_file", "write_file"):
+        allow.append(f"{tool}({folder}/)")
+json.dump(settings, sys.stdout, indent=2, ensure_ascii=False)
+sys.stdout.write("\n")
+PY
+}
+
+# Enable systemd's user tmpfiles service, which makes the folders of
+# ~/.config/user-tmpfiles.d/ at each login, and make them now. Skipped where
+# no user manager runs (a root shell, a container).
+# Usage: setup_user_tmpfiles "/home/username"
+setup_user_tmpfiles() {
+  local conf="${1}/.config/user-tmpfiles.d/jobgate.conf"
+  log_section "Setting up user tmpfiles"
+  if ! systemctl --user show-environment &>/dev/null; then
+    log_warn "user tmpfiles: no systemd user manager, skipping"
+    return 0
+  fi
+  if ! systemctl --user is-enabled --quiet systemd-tmpfiles-setup.service; then
+    systemctl --user enable systemd-tmpfiles-setup.service
+  fi
+  systemd-tmpfiles --user --create "$conf"
+  log_info "user tmpfiles: enabled, ${conf##*/} applied"
+}
+
 # Create directory if it doesn't exist.
 # Usage: ensure_dir "/path/to/dir"
 ensure_dir() {
@@ -801,7 +851,11 @@ deploy_configs() {
       # linked into ~/.gemini/config/.
       antigravity)
         ensure_dir "${user_home}/.gemini/antigravity-cli"
-        merge_json_config "${item}/settings.json" "${user_home}/.gemini/antigravity-cli/settings.json"
+        local agy_settings
+        agy_settings="$(mktemp)"
+        agy_sandbox_grants "${item}/settings.json" "$user_home" >"$agy_settings"
+        merge_json_config "$agy_settings" "${user_home}/.gemini/antigravity-cli/settings.json"
+        rm -f "$agy_settings"
         ensure_dir "${user_home}/.gemini/config/hooks"
         link_config "${item}/hooks.json" "${user_home}/.gemini/config/hooks.json"
         local agy_hook
