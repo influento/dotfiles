@@ -15,6 +15,18 @@ set -g mouse on
 # a little leaves a stray 1x1 one. Keep the mouse, drop that.
 unbind -n C-MouseDrag1Pane
 unbind -n C-MouseDrag1Empty
+# A held-button drag never reaches a pane, so no drag-to-select either; a
+# click (press and release) still does. A terminal that keeps a button as
+# held (Ghostty after a VNC session lost its release) sends every move as a
+# drag, and fzf in tmux-agent's panel reads each one as a click. An unbound
+# mouse key goes to the pane: the drags are bound to nothing. The release
+# after a drag still goes to a program, which saw the press. A pane in copy
+# mode takes mouse keys from copy-mode-vi, not root: there the drag would
+# select, and its end copy and leave. Test: common/tmux/tests/mouse.sh
+bind -n MouseDrag1Pane ''
+bind -n MouseDrag3Pane ''
+bind -T copy-mode-vi MouseDrag1Pane ''
+bind -T copy-mode-vi MouseDragEnd1Pane ''
 set -g base-index 1
 setw -g pane-base-index 1
 set -g renumber-windows on
