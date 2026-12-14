@@ -134,6 +134,7 @@ set -g @agent_repo_root '~/dev'
 set-environment -g AGY_CLI_AUTO_COMPACT_OVERRIDE 367K
 bind f run-shell -b "{ if command -v tmux-agent; then tmux-agent popup #{client_name} || tmux display-message -c '#{client_name}' 'tmux-agent popup failed'; else tmux display-message -c '#{client_name}' 'tmux-agent is not installed'; fi; } >/dev/null 2>&1 || true"
 bind o run-shell "if command -v tmux-agent >/dev/null; then tmux-agent jump; else tmux display-message 'tmux-agent is not installed'; fi"
+bind a if-shell 'command -v tmux-agent >/dev/null' 'display-popup -E -w 95% -h 95% "tmux-agent dashboard"' "display-message 'tmux-agent is not installed'"
 # Hooks: tmux-agent sets its own at index [10] and tmux-revive at [20], from
 # their tmux-init lines at the end of this file; [0] is free for this file.
 # Never `set-hook -u` without an index: it unsets every index of the hook.
