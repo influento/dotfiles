@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Unexpected Keyboard layout for the phone in landscape, used over AVNC to
+  control sway and tmux. Not deployed: paste it on the phone.
+
+  Install: keyboard settings > Layouts > Add an alternate layout > Custom
+  layout, paste this file. Then in landscape, swipe the space bar to it: the
+  keyboard remembers the layout per orientation, so portrait keeps the normal
+  one. Settings this layout needs:
+  - Split layout = Never: the layout is split by hand, and the automatic split
+    would cut it again through the middle block.
+  - Suggestions off: with no split, the suggestion row shows above the keys.
+
+  Middle block (4 keys wide, in the gap the split leaves):
+    Alt+1 .. Alt+8         tap; swipe down: Alt+Shift+N
+    Alt+V, Alt+P, Alt+G    tap; swipe down: with Shift
+    Alt+Shift+Q            tap
+    Ctrl+C, Ctrl+Space     bottom corners
+  Bottom row: Alt in Fn's place (top-left swipe: Fn), Super on Ctrl's
+  top-right swipe. Esc on Q's swipe, Tab on A's, arrows on the arrow key. -->
+<keyboard name="sway (landscape)" script="latin" bottom_row="false">
+  <row>
+    <key c="q" ne="1" se="esc"/>
+    <key c="w" nw="~" ne="2" sw="\@"/>
+    <key c="e" nw="!" ne="3" sw="\#"/>
+    <key c="r" ne="4" sw="$"/>
+    <key c="t" ne="5" sw="%"/>
+    <key shift="0.75" c="A1:alt,1" s="⇧1:alt,shift,1"/>
+    <key c="A2:alt,2" s="⇧2:alt,shift,2"/>
+    <key c="A3:alt,3" s="⇧3:alt,shift,3"/>
+    <key c="A4:alt,4" s="⇧4:alt,shift,4"/>
+    <key shift="0.75" c="y" ne="6" sw="^"/>
+    <key c="u" ne="7" sw="&amp;"/>
+    <key c="i" ne="8" sw="*"/>
+    <key c="o" ne="9" sw="(" se=")"/>
+    <key c="p" ne="0"/>
+  </row>
+  <row>
+    <key shift="0.5" c="a" nw="tab" ne="`"/>
+    <key c="s"/>
+    <key c="d"/>
+    <key c="f"/>
+    <key c="g" ne="-" sw="_"/>
+    <key shift="0.25" c="A5:alt,5" s="⇧5:alt,shift,5"/>
+    <key c="A6:alt,6" s="⇧6:alt,shift,6"/>
+    <key c="A7:alt,7" s="⇧7:alt,shift,7"/>
+    <key c="A8:alt,8" s="⇧8:alt,shift,8"/>
+    <key shift="0.75" c="g" ne="-" sw="_"/>
+    <key c="h" ne="=" sw="+"/>
+    <key c="j" se="}" sw="{"/>
+    <key c="k" sw="[" se="]"/>
+    <key c="l" ne="|" sw="\\"/>
+  </row>
+  <row>
+    <key width="1.5" role="action" c="shift" ne="capslock"/>
+    <key c="z"/>
+    <key c="x"/>
+    <key c="c" ne="&lt;" sw="."/>
+    <key c="v" ne="&gt;" sw=","/>
+    <key shift="0.25" c="AV:alt,v" s="A⇧V:alt,shift,v"/>
+    <key c="AP:alt,p" s="A⇧P:alt,shift,p"/>
+    <key c="AG:alt,g" s="A⇧G:alt,shift,g"/>
+    <key c="A⇧Q:alt,shift,q"/>
+    <key shift="0.25" c="v" ne="&gt;" sw=","/>
+    <key c="b" ne="\?" sw="/"/>
+    <key c="n" ne=":" sw=";"/>
+    <key c="m" ne="&quot;" sw="'"/>
+    <key width="1.5" role="action" c="backspace" ne="delete"/>
+  </row>
+  <row height="0.95">
+    <key width="1.7" role="action" c="ctrl" nw="loc switch_greekmath" ne="meta" sw="loc switch_clipboard" se="switch_numeric"/>
+    <key width="1.1" role="action" c="alt" nw="fn" ne="loc change_method" sw="switch_emoji" se="config"/>
+    <key width="2.95" role="space_bar" c="space" n="switch_forward" s="switch_backward" w="cursor_left" e="cursor_right"/>
+    <key c="⌃C:ctrl,c"/>
+    <key shift="2" c="⌃␣:ctrl,space"/>
+    <key width="2.95" role="space_bar" c="space" n="switch_forward" s="switch_backward" w="cursor_left" e="cursor_right"/>
+    <key width="1.1" role="action" c="loc compose" n="up" e="right" w="left" s="down" nw="loc home" ne="loc page_up" sw="loc end" se="loc page_down"/>
+    <key width="1.7" role="action" c="enter" nw="loc voice_typing" ne="action"/>
+  </row>
+</keyboard>

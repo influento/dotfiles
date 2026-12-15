@@ -118,6 +118,12 @@ Source paths are relative to the repo. A bare directory deploys to `~/.config/<t
 
 tmux keys and colors for tmux-agent and tmux-revive: `common/tmux/tmux.conf.tpl`.
 
+### Phone (not deployed)
+
+| Tool | Source | Purpose |
+|---|---|---|
+| **Unexpected Keyboard** | `phone/unexpected-keyboard/landscape.xml`, pasted on the phone | Landscape layout for sway and tmux over AVNC: install steps and required settings in the file's header |
+
 ### Scripts
 
 | Script | Profile | Purpose |
