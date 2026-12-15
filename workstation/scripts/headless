@@ -444,6 +444,10 @@ headless_off() {
     nosleep off >/dev/null || true
     rm -f "${NOSLEEP_OWNED_FILE}"
   fi
+  # The phone's desk turns its microphone on; give the real one back.
+  if [[ "$(phone-mic status 2>/dev/null)" == on ]]; then
+    phone-mic off >/dev/null || true
+  fi
 
   if [[ -n "${virtual}" ]]; then
     swaymsg -q "output ${virtual} unplug" || true

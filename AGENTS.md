@@ -97,6 +97,7 @@ Source paths are relative to the repo. A bare directory deploys to `~/.config/<t
 | **swayidle** | `workstation/swayidle/` | Idle manager: lock, screen off, suspend timers |
 | **mako** | `workstation/mako/` | Notification daemon: appearance, urgency, timeouts |
 | **swaybg** | `workstation/swaybg/` | Wallpaper: launcher script, images |
+| **PipeWire** | `workstation/pipewire/` | `phone-mic.conf`: the phone's microphone (phonemic app, Opus in RTP over UDP 46000) as the source `phone-mic`, run by the `phone-mic` script |
 | **wlsunset** | `workstation/wlsunset/` | Night light: one fixed temperature, set from gtk-widgets' settings popup |
 | **SwayOSD** | `workstation/swayosd/` | Volume/brightness popup styling |
 | **environment.d** | `workstation/environment.d/` | The systemd user manager's environment: `~/.local/bin` on PATH, for D-Bus-activated Ghostty windows and the tmux server one of them starts. Read at login or on `systemctl --user daemon-reload` |
@@ -128,6 +129,7 @@ tmux keys and colors for tmux-agent and tmux-revive: `common/tmux/tmux.conf.tpl`
 | `chrome`, `google-chrome` | workstation | Run `google-chrome-stable`, never Chromium; e.g. `chrome --headless --screenshot=out.png file:///…` |
 | `tg`, `tg-run` | workstation | Isolated Telegram Desktop instances that appear separately in the launcher |
 | `nosleep`, `nosleep-status` | workstation | Keep the machine running: `on` blocks sleep, lid close included; `awake [DURATION]` also skips the idle lock and display-off (calls, reading). `off`/`status`/`toggle`/`cycle`, or `hibernate` now; waybar indicator, click cycles |
+| `phone-mic` | workstation | `on`: the phone's microphone becomes the default input while the phone views the desktop over VNC (the phone's Termux `desk` runs it); `off` (also run by `headless off`) gives the real one back |
 | `headless`, `headless-status` | workstation | Backup/low-power mode: serves the live Sway session over VNC with the monitor off (`$mod+Shift+o`, waybar indicator); `connect` and `app` reach it from the laptop (`connect` also carries the clipboard both ways), `bind` (`$mod+Ctrl+o`) gives a workspace on another tool's headless output its own viewer on the same workspace number |
 | `startup-reminders` | workstation | Nags about post-install manual steps on sway start until a script marks them done (`reminders/`) |
 | `terminal` | workstation | `$mod+Return`: brings the tmux terminal (the Ghostty window titled `tmux`) to the focused workspace from wherever it is; opens Ghostty only when there is none. `$mod+Shift+Return` opens a plain Ghostty that never runs tmux |

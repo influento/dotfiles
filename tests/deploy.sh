@@ -162,7 +162,7 @@ echo "== a Debian PATH: batcat and fdfind, no bat or fd"
 H="$TMP/debian"; mkdir -p "$H" "$TMP/debian-bin" "$TMP/path"
 for f in /usr/bin/* /bin/*; do
   case "${f##*/}" in bat | fd | batcat | fdfind) continue ;; esac
-  [[ -e "$TMP/path/${f##*/}" ]] || ln -s "$f" "$TMP/path/${f##*/}"
+  [[ -e "$TMP/path/${f##*/}" || -L "$TMP/path/${f##*/}" ]] || ln -s "$f" "$TMP/path/${f##*/}"
 done
 printf '#!/bin/sh\n' >"$TMP/debian-bin/batcat"
 printf '#!/bin/sh\n' >"$TMP/debian-bin/fdfind"

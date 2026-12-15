@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The phone's microphone as this machine's default input, while the phone
+# shows the desktop over VNC (VNC carries no sound).
+#
+#   on      run ~/.config/pipewire/phone-mic.conf as a transient systemd
+#           --user unit: a PipeWire client that receives the phonemic app's
+#           Opus/RTP stream on UDP 46000 as the source phone-mic. Then make
+#           phone-mic the default source, and remember the previous default
+#   off     stop the unit and make the remembered source the default again
+#   status  on or off
+#
+# The phone's `desk` runs `phone-mic on` and `desk off` runs `off`; `headless
+# off` runs `off` too, so turning headless off at the desk restores the real
+# microphone. Streams with no fixed source follow the default when it moves.
+
+UNIT="phone-mic"
+NODE="phone-mic"
+PREV_FILE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/phone-mic.prev"
+
+usage() {
+  echo "Usage: phone-mic <on|off|status>" >&2
+  exit 2
+}
+
+is_active() {
+  systemctl --user is-active --quiet "${UNIT}"
+}
+
+node_exists() {
+  local sources
+  sources="$(pactl list short sources)"
+  awk -v n="${NODE}" '$2 == n { found = 1 } END { exit !found }' <<<"${sources}"
+}
+
+phone_mic_on() {
+  local current
+  current="$(pactl get-default-source)"
+  if [[ "${current}" != "${NODE}" ]]; then
+    printf '%s\n' "${current}" >"${PREV_FILE}"
+  fi
+  if ! is_active; then
+    systemd-run --user --quiet --collect --unit="${UNIT}" \
+      pipewire -c phone-mic.conf
+  fi
+  local _
+  for _ in $(seq 30); do
+    node_exists && break
+    sleep 0.1
+  done
+  node_exists || { echo "phone-mic: source ${NODE} did not appear" >&2; exit 1; }
+  pactl set-default-source "${NODE}"
+  echo "phone-mic: on, listening on UDP 46000"
+}
+
+phone_mic_off() {
+  if is_active; then
+    systemctl --user stop "${UNIT}"
+  fi
+  if [[ -s "${PREV_FILE}" ]]; then
+    pactl set-default-source "$(cat "${PREV_FILE}")" || true
+    rm -f "${PREV_FILE}"
+  fi
+  echo "phone-mic: off, default source $(pactl get-default-source)"
+}
+
+case "${1:-}" in
+  on) phone_mic_on ;;
+  off) phone_mic_off ;;
+  status) if is_active; then echo on; else echo off; fi ;;
+  *) usage ;;
+esac

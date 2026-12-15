@@ -132,6 +132,13 @@ doc() {
   disown
 }
 
+# --- Android SDK: arch-install's android-sdk module, for phone-mic's Gradle builds ---
+# adb comes from platform-tools here, not from pacman's android-tools.
+if [[ -d $HOME/.local/share/android-sdk ]]; then
+  export ANDROID_HOME=$HOME/.local/share/android-sdk
+  [[ ":$PATH:" != *":$ANDROID_HOME/platform-tools:"* ]] && export PATH="$PATH:$ANDROID_HOME/platform-tools"
+fi
+
 # --- tmux-plugins: agents through tmux-agent's launcher, folders to tmux-revive ---
 # Interactive shells inside tmux only. Claude Code copies this config, from a
 # non-interactive shell, into every Bash tool call, where a `claude` function
