@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# tmux-plugins-pin — take a new influento/tmux-plugins release into dotfiles
+# and onto this machine, in three steps:
+#   1. wait until the GitHub release of TAG has every asset install.sh fetches
+#      (`make release` returns once the tag is pushed; CI publishes later)
+#   2. pin TAG in install.sh (TMUX_PLUGINS_VERSION, and TMUX_PLUGINS_SHA256 of
+#      its SHA256SUMS), commit only install.sh on main, push
+#   3. install the release's four binaries here as install.sh does, without
+#      the rest of install.sh
+# tmux-plugins' workbench.ship runs it after `make release V=TAG`.
+# A failed step exits 1 and names the step. A rerun is safe: a pin already in
+# place is not committed again.
+# The commit takes install.sh alone: other staged or unstaged work in the
+# checkout stays as it is. Step 2 refuses, rather than push them, local
+# commits on main that origin does not have, other than this tag's pin.
+# Usage: tmux-plugins-pin vX.Y.Z
+#   TMUX_PLUGINS_PIN_TIMEOUT  seconds step 1 waits for the assets (1800)
+#   TMUX_PLUGINS_PIN_POLL     seconds between its checks (15)
+# shellcheck source-path=SCRIPTDIR
+set -euo pipefail
+
+DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
+# shellcheck source=../../lib/log.sh
+source "${DOTFILES_DIR}/lib/log.sh"
+# shellcheck source=../../lib/helpers.sh
+source "${DOTFILES_DIR}/lib/helpers.sh"
+
+readonly BINARIES=(tmux-warp jobgate tmux-agent tmux-revive)
+readonly WRAPPER=tmux-warp.sh
+
+STEP=""
+fail() {
+  log_error "tmux-plugins-pin: step ${STEP} failed: $*"
+  exit 1
+}
+
+if [[ $# -ne 1 || ! "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "usage: tmux-plugins-pin vX.Y.Z" >&2
+  exit 2
+fi
+readonly TAG="$1"
+readonly INSTALL_SH="${DOTFILES_DIR}/install.sh"
+REPO="$(sed -n 's/^readonly TMUX_PLUGINS_REPO=//p' "$INSTALL_SH")"
+[[ -n "$REPO" ]] || die "tmux-plugins-pin: no TMUX_PLUGINS_REPO in ${INSTALL_SH}"
+readonly REPO
+
+case "$(uname -m)" in
+  x86_64)  ARCH=amd64 ;;
+  aarch64) ARCH=arm64 ;;
+  *) die "tmux-plugins-pin: no tmux-plugins build for $(uname -m)" ;;
+esac
+readonly ARCH
+
+# --- 1. Wait for the release's assets ---
+
+STEP="1 (wait for the ${TAG} release assets)"
+log_section "1. Waiting for ${REPO} ${TAG} release assets"
+timeout_s="${TMUX_PLUGINS_PIN_TIMEOUT:-1800}"
+poll_s="${TMUX_PLUGINS_PIN_POLL:-15}"
+command -v gh >/dev/null || fail "gh is not installed"
+wanted=(SHA256SUMS "$WRAPPER")
+for name in "${BINARIES[@]}"; do
+  wanted+=("${name}-linux-${ARCH}")
+done
+
+# The assets whose upload finished, of a published (not draft) release.
+# Nothing while the release does not exist yet.
+uploaded_assets() {
+  gh release view "$TAG" -R "$REPO" --json isDraft,assets \
+    -q 'select(.isDraft | not) | .assets[] | select(.state == "uploaded") | .name' 2>/dev/null || true
+}
+
+deadline=$((SECONDS + timeout_s))
+while :; do
+  uploaded="$(uploaded_assets)"
+  missing=()
+  for name in "${wanted[@]}"; do
+    grep -qxF "$name" <<<"$uploaded" || missing+=("$name")
+  done
+  [[ ${#missing[@]} -eq 0 ]] && break
+  if (( SECONDS >= deadline )); then
+    fail "after ${timeout_s}s the release still lacks: ${missing[*]} (see the release job of ${REPO}'s CI)"
+  fi
+  sleep "$poll_s"
+done
+log_info "${TAG}: all ${#wanted[@]} assets are published"
+
+# --- 2. Pin it in install.sh, commit, push ---
+
+STEP="2 (pin ${TAG} in install.sh, commit, push)"
+log_section "2. Pinning ${TAG} in install.sh"
+subject="chore(install): pin tmux-plugins ${TAG}"
+git_d() { git -C "$DOTFILES_DIR" "$@"; }
+
+[[ "$(git_d symbolic-ref --short -q HEAD || true)" == main ]] \
+  || fail "the dotfiles checkout (${DOTFILES_DIR}) is not on main"
+git_d diff --quiet HEAD -- install.sh \
+  || fail "install.sh has uncommitted changes: commit or drop them, then rerun"
+git_d fetch --quiet origin main || fail "git fetch origin main failed"
+git_d merge --ff-only --quiet origin/main \
+  || fail "main cannot fast-forward to origin/main: they diverged"
+while IFS= read -r ahead; do
+  [[ -z "$ahead" || "$ahead" == "$subject" ]] \
+    || fail "main has local commits origin lacks (\"${ahead}\"): push or drop them, then rerun"
+done < <(git_d log --format=%s origin/main..HEAD)
+
+sums_file="$(mktemp)"
+trap 'rm -f "$sums_file"' EXIT
+curl -fsSL "https://github.com/${REPO}/releases/download/${TAG}/SHA256SUMS" -o "$sums_file" \
+  || fail "could not download SHA256SUMS"
+sums_sha="$(sha256sum "$sums_file" | cut -d' ' -f1)"
+rm -f "$sums_file"
+trap - EXIT
+
+old_tag="$(sed -n 's/^readonly TMUX_PLUGINS_VERSION=//p' "$INSTALL_SH")"
+sed -i -E \
+  -e "s/^(readonly TMUX_PLUGINS_VERSION=).*/\1${TAG}/" \
+  -e "s/^(readonly TMUX_PLUGINS_SHA256=).*/\1${sums_sha}/" \
+  "$INSTALL_SH"
+if ! grep -qx "readonly TMUX_PLUGINS_VERSION=${TAG}" "$INSTALL_SH" \
+  || ! grep -qx "readonly TMUX_PLUGINS_SHA256=${sums_sha}" "$INSTALL_SH"; then
+  fail "install.sh lacks the TMUX_PLUGINS_VERSION or TMUX_PLUGINS_SHA256 line"
+fi
+
+if git_d diff --quiet HEAD -- install.sh; then
+  log_info "install.sh already pins ${TAG}"
+else
+  git_d commit --quiet -m "$subject" \
+    -m "Changes: https://github.com/${REPO}/compare/${old_tag}...${TAG}" -- install.sh \
+    || { git_d checkout -q HEAD -- install.sh; fail "git commit failed, install.sh restored"; }
+  log_info "Committed: ${subject}"
+fi
+if [[ -n "$(git_d log --format=%h origin/main..HEAD)" ]]; then
+  git_d push --quiet origin main || fail "git push origin main failed"
+  log_info "Pushed main"
+fi
+
+# --- 3. Install the binaries ---
+
+STEP="3 (install the ${TAG} binaries)"
+log_section "3. Installing tmux-plugins ${TAG}"
+bin_dir="${HOME}/.local/bin"
+for name in "${BINARIES[@]}"; do
+  wrapper=()
+  [[ "$name" == tmux-warp ]] && wrapper=("$WRAPPER")
+  install_release_binary "$HOME" "$REPO" "$name" "$TAG" "$sums_sha" "${wrapper[@]}"
+done
+# install_release_binary warns and keeps the old binary on a failed download
+# or check; here that is a failure.
+for name in "${BINARIES[@]}"; do
+  target="${bin_dir}/${name}"
+  [[ -L "$target" ]] && continue # a dev build, which install.sh leaves too
+  version="$(timeout 5 "$target" --version 2>/dev/null || true)"
+  [[ "$version" == "$TAG" ]] || fail "${target} reports \"${version}\", not ${TAG}"
+done
+[[ -f "${bin_dir}/${WRAPPER}" ]] || fail "${bin_dir}/${WRAPPER} is missing"
+log_info "tmux-plugins ${TAG} is pinned, pushed and installed"

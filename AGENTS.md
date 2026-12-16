@@ -140,6 +140,7 @@ tmux keys and colors for tmux-agent and tmux-revive: `common/tmux/tmux.conf.tpl`
 | `startup-reminders` | workstation | Nags about post-install manual steps on sway start until a script marks them done (`reminders/`) |
 | `terminal` | workstation | `$mod+Return`: brings the tmux terminal (the Ghostty window titled `tmux`) to the focused workspace from wherever it is; opens Ghostty only when there is none. `$mod+Shift+Return` opens a plain Ghostty that never runs tmux |
 | `tmux-attach` | workstation | Terminal entry point: `tmux-revive attach`, or `tmux new-session -A -s main` when the binary is missing. A client that exits non-zero after 5 s or more lost its server: one retry restores it, each window on its own session. A failed start, a hung server or a failed retry leaves a plain login shell in the window |
+| `tmux-plugins-pin` | workstation | `tmux-plugins-pin vX.Y.Z`: waits until that tmux-plugins release has its assets, pins it in `install.sh`, commits and pushes that alone on main, installs its binaries here. A failed step exits 1 and names the step. tmux-plugins' `workbench.ship` runs it after `make release` |
 | `lock` | workstation | Switches to the US layout, then locks. `--lid`: sway's lid close, locks only while nosleep keeps the machine running |
 | `cliphist-pick` | workstation | Clipboard history picker on `$mod+v`, through gtk-widgets' launcher: thumbnails, preview, delete |
 | `cliphist-store` | workstation | The clipboard history writer sway runs (`wl-paste --watch cliphist-store`): images and file links paste as picture or path |
