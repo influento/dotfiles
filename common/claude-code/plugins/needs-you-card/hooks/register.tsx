@@ -1,11 +1,12 @@
 import type { Register } from 'claude-code'
 
-import { GREEN, OVERLAY1, PEACH, RED, TEAL, YELLOW } from './palette'
+import { BLUE, GREEN, OVERLAY1, PEACH, RED, TEAL, YELLOW } from './palette'
 
 // A card: a header line of its own, then numbered or bulleted points.
 const CARDS = [
   { re: /^\s*(?:>\s*)?(?:#{1,6}\s+)?(?:\*\*)?\s*(?:[^\p{L}\p{N}\s]+\s*)?needs you\b/iu, title: '? Needs you', colour: RED, unit: ['ask', 'asks'] },
   { re: /^\s*(?:#{1,6}\s+)?(?:\*\*)?\s*(?:[^\p{L}\p{N}\s]+\s*)?done\b(?:\*\*)?\s*:?\s*$/iu, title: '✓ Done', colour: GREEN, unit: ['point', 'points'] },
+  { re: /^\s*(?:#{1,6}\s+)?(?:\*\*)?\s*(?:[^\p{L}\p{N}\s]+\s*)?info\b(?:\*\*)?\s*:?\s*$/iu, title: 'i Info', colour: BLUE, unit: ['note', 'notes'] },
 ] as const
 
 const FENCE = /^\s*(```|~~~)/

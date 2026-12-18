@@ -50,7 +50,8 @@ not from its copy in `~/.claude/plugins/cache`: an edit or a new theme reaches t
 session, or `/reload-plugins`, with no update step. The install writes the marketplace's
 absolute path into the live `~/.claude/settings.json` only, never into the tracked one.
 
-- `needs-you-card`: draws a reply's `## ✅ Done` section as a green card and its
-  `## 🔴 Needs you` section as a red one; the rest stays markdown. Colours come from
+- `needs-you-card`: draws a reply's `## ✅ Done` section as a green card, its
+  `## 🔵 Info` section as a blue one and its `## 🔴 Needs you` section as a red one; the
+  rest stays markdown. Colours come from
   `hooks/palette.ts`, rendered from `palette.ts.tpl` (`tests/deploy.sh` checks it has every
   theme color). Tests: `claude plugin test common/claude-code/plugins/needs-you-card`
