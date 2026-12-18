@@ -67,7 +67,7 @@ Source paths are relative to the repo. A bare directory deploys to `~/.config/<t
 | **zsh + oh-my-zsh** | `common/zsh/.zshrc` (from `.zshrc.tpl`) → `~/.zshrc`; `.zshenv` → `~/.zshenv` | Shell: plugins, aliases, environment, prompt theme. `.zshenv` sets PATH for non-interactive shells (`ssh host <cmd>`) |
 | **Neovim** | `common/nvim/` | Editor: keymaps, plugins (lazy.nvim), options |
 | **IdeaVim** | `common/ideavim/.ideavimrc` → `~/.ideavimrc` | JetBrains IDE Vim layer: mirrors nvim keymaps and options |
-| **tmux** | `common/tmux/` | Prefix key, panes, status bar, attention glyphs and counts, popups (`prefix g`/`v`/`t`: tmux-overlay), `prefix e` scrollback in nvim, ssh windows named `host(ssh)` |
+| **tmux** | `common/tmux/` | Prefix key, panes, status bar, attention glyphs and counts, popups (`prefix g`/`v`/`t`: tmux-overlay), `prefix e` scrollback in nvim, `prefix ?` menu of keys, ssh windows named `host(ssh)` |
 | **Git** | `common/git/.gitconfig` → `~/.gitconfig` | User identity (in `~/.gitconfig.local`), aliases, defaults |
 | **delta** | `common/delta/` (included by `~/.gitconfig`) | Diff viewer for lazygit and git's pager: line tints, line numbers, file names that open nvim at the line from lazygit. Git falls back to less where delta is missing (servers) |
 | **Starship** | `common/starship/` | Prompt: segments, icons |
@@ -110,7 +110,7 @@ Source paths are relative to the repo. A bare directory deploys to `~/.config/<t
 | **MIME defaults** | `workstation/mimeapps/mimeapps.list` → `~/.config/mimeapps.list`; `nvim-ghostty.desktop` → `~/.local/share/applications/` | Default apps: swayimg for images, Chrome for the web, nvim in a new Ghostty window for text and source types, Telegram and Claude Code for their URL schemes |
 | **Obsidian plugins** | `workstation/obsidian/plugins.conf` → `~/Dropbox/data-vault/.obsidian/plugins/` | Downloaded from GitHub releases into the vault |
 | **npm packages** | `workstation/npm/packages.conf` | Workstation-only global npm packages |
-| **tmux-agent** | the same `influento/tmux-plugins` release → `~/.local/bin/tmux-agent` | A pane flags what it needs (`needs-you`/`done`/`working`, ✗ for a failed run), set by Claude Code's hooks and the `claude` shell function. Glyphs, counts, `prefix f` picker, `prefix o` jump, `prefix a` spend dashboard, desktop notification for panes out of view |
+| **tmux-agent** | the same `influento/tmux-plugins` release → `~/.local/bin/tmux-agent` | A pane flags what it needs (`needs-you`/`done`/`working`, ✗ for a failed run), set by Claude Code's hooks and the `claude` shell function. Glyphs, counts, `prefix f` picker, `prefix o` jump, `prefix a` spend dashboard, `prefix u` resume of a past session, desktop notification for panes out of view |
 | **tmux-revive** | the same release → `~/.local/bin/tmux-revive` | Saves every session, window and pane on each change and restores them through `tmux-attach`, agents with their conversation. `prefix C-r` adds back what is missing, `prefix X` forgets a session before killing it |
 | **gtk-widgets** | `influento/gtk-widgets`, cloned beside this repo | Custom GTK4 widgets, installed by its own `install.sh` |
 | **cheatsheets** | `workstation/cheatsheets/tools/`, not deployed | HTML cheatsheet opened by the `cheat` alias: `workstation/cheatsheets/AGENTS.md` |

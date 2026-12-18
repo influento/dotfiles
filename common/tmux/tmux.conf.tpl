@@ -133,6 +133,7 @@ set -g @agent_repo_root '~/dev'
 # well as .zshrc so tmux-agent hooks, start, and tmux-revive restore see it.
 set-environment -g AGY_CLI_AUTO_COMPACT_OVERRIDE 367K
 bind f run-shell -b "{ if command -v tmux-agent; then tmux-agent popup #{client_name} || tmux display-message -c '#{client_name}' 'tmux-agent popup failed'; else tmux display-message -c '#{client_name}' 'tmux-agent is not installed'; fi; } >/dev/null 2>&1 || true"
+bind -N "Resume an agent's session" u run-shell -b "{ if command -v tmux-agent; then tmux-agent resume --popup '#{client_name}' || tmux display-message -c '#{client_name}' 'tmux-agent resume failed'; else tmux display-message -c '#{client_name}' 'tmux-agent is not installed'; fi; } >/dev/null 2>&1 || true"
 bind o run-shell "if command -v tmux-agent >/dev/null; then tmux-agent jump; else tmux display-message 'tmux-agent is not installed'; fi"
 bind a if-shell 'command -v tmux-agent >/dev/null' 'display-popup -E -w 95% -h 95% "tmux-agent dashboard"' "display-message 'tmux-agent is not installed'"
 # Hooks: tmux-agent sets its own at index [10] and tmux-revive at [20], from
@@ -168,6 +169,26 @@ set-hook -g session-closed[0] 'run-shell -b "tmux-overlay --reap >/dev/null 2>&1
 # The pane's whole history in nvim, in a window of its own; :q cleans up. The
 # file name is what lua/scrollback.lua keys on for ]] and [[ between prompts.
 bind e run-shell 'f=$(mktemp -t tmux-scrollback.XXXXXX) && tmux capture-pane -pJ -S - -t "#{pane_id}" > "$f" && tmux new-window -n "e:#{window_name}" "nvim +\$ \"$f\"; rm -f \"$f\""'
+
+# --- Menu: the keys worth a reminder ---
+# An item presses its own prefix key for the client, so the key's binding is
+# the only definition of what it does. The last one is tmux's default prefix ?.
+set -g menu-style "bg=@@BASE@@,fg=@@TEXT@@"
+set -g menu-border-style "bg=@@BASE@@,fg=@@LAVENDER@@"
+set -g menu-selected-style "bg=@@LAVENDER@@,fg=@@CRUST@@"
+%hidden MENU_KEY="switch-client -c '#{client_name}' -T prefix ; send-keys -K -c '#{client_name}'"
+bind -N "Menu of keys" ? display-menu -x C -y C -T " keys " -- \
+  "-agents" "" "" \
+  "analytics" a "$MENU_KEY a" \
+  "resume a session" u "$MENU_KEY u" \
+  "agent panel" f "$MENU_KEY f" \
+  "" \
+  "-tools" "" "" \
+  "lazygit" g "$MENU_KEY g" \
+  "shell" t "$MENU_KEY t" \
+  "nvim" v "$MENU_KEY v" \
+  "" \
+  "all tmux keys" ? "list-keys -N"
 
 # --- Vi copy mode ---
 setw -g mode-keys vi
