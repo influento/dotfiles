@@ -228,6 +228,14 @@ export FZF_CTRL_T_OPTS="--preview 'bat --color=always --style=numbers --line-ran
 export FZF_ALT_C_COMMAND='fd --type d --hidden --exclude .git'
 export FZF_ALT_C_OPTS="--preview 'eza --tree --level=2 --color=always --icons {}'"
 
+# dev [QUERY]: cd into a project under ~/dev (`repos`). fzf picks among the
+# projects matching QUERY, at once when only one matches.
+dev() {
+  local pick
+  pick=$(repos list | fzf --prompt='dev: ' --select-1 --exit-0 --query="$*") || return
+  cd "$(repos root)/$pick"
+}
+
 # --- zoxide (smarter cd) ---
 eval "$(zoxide init zsh)"
 

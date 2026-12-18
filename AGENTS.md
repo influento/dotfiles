@@ -130,6 +130,7 @@ tmux keys and colors for tmux-agent and tmux-revive: `common/tmux/tmux.conf.tpl`
 |---|---|---|
 | `setup-github` | all | First-login setup: SSH key, GitHub auth, git identity, private git root (`private.root` in `~/.gitconfig.local`), remote switch |
 | `git-private` | all | `git private`: create `<private.root>/<name>.git` over SSH, add it as `origin` (or `mirror` beside a GitHub origin), push. Driven by the `private-remote` skill |
+| `repos` | all | Lists the projects under `~/dev` as `GROUP/NAME`, and the repositories inside a project folder that is no repository as `GROUP/NAME/REPO`. The zsh function `dev [QUERY]` picks one with fzf and cds into it |
 | `tmux-overlay` | all | The `prefix g`/`v`/`t` popups: `common/scripts/AGENTS.md` |
 | `auto-update` | workstation | Background system update on sway start: repos + AUR + npm, with a cooldown |
 | `chrome`, `google-chrome` | workstation | Run `google-chrome-stable`, never Chromium; e.g. `chrome --headless --screenshot=out.png file:///…` |

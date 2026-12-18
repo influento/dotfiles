@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# repos — The projects under the dev root, in its own layout: ROOT/GROUP/NAME.
+#
+# Each folder of the root is a group; each folder in a group is a project,
+# a git repository or not. When a project folder is no repository, the
+# repositories directly inside it are listed too, as GROUP/NAME/REPO.
+#
+# Usage: repos [list] [--path]   every project, as GROUP/NAME[/REPO], sorted
+#                                (--path: absolute paths)
+#        repos root              the root: $REPOS_ROOT, else ~/dev
+#
+# The zsh function `dev` (.zshrc) picks one with fzf and cds into it.
+
+usage() { sed -n '4,14p' "$0" | sed 's/^# \{0,1\}//'; }
+
+root() { printf '%s\n' "${REPOS_ROOT:-$HOME/dev}"; }
+
+list() {
+  local r d sub full=0
+  case "${1:-}" in
+    "") ;;
+    --path) full=1 ;;
+    *) echo "repos: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  r=$(root)
+  [[ -d "$r" ]] || { echo "repos: no root folder: $r" >&2; exit 1; }
+  shopt -s nullglob
+  local -a out=()
+  for d in "$r"/*/*/; do
+    d=${d%/}
+    out+=("$d")
+    [[ -e "$d/.git" ]] && continue
+    for sub in "$d"/*/; do
+      [[ -e "${sub}.git" ]] && out+=("${sub%/}")
+    done
+  done
+  (( ${#out[@]} )) || return 0
+  (( full )) || out=("${out[@]#"$r"/}")
+  printf '%s\n' "${out[@]}" | sort
+}
+
+case "${1:-list}" in
+  list) shift || true; list "$@" ;;
+  --path) list "$@" ;;
+  root) root ;;
+  -h|--help) usage ;;
+  *) echo "repos: unknown command: $1" >&2; usage >&2; exit 2 ;;
+esac
