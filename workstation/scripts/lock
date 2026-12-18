@@ -32,4 +32,9 @@ fi
 
 # Switch to US layout before locking so password can always be typed
 swaymsg input type:keyboard xkb_switch_layout 0 2>/dev/null || true
+# Records where key presses stop if the lock screen ignores the keyboard. In the
+# background and allowed to fail: nothing may hold up the lock
+systemd-run --user --quiet --collect --unit=lock-watch \
+  --setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
+  "${HOME}/.local/bin/lock-watch" >/dev/null 2>&1 &
 exec swaylock -f
