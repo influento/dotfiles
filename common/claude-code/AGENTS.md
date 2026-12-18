@@ -52,6 +52,7 @@ absolute path into the live `~/.claude/settings.json` only, never into the track
 
 - `needs-you-card`: draws a reply's `## ✅ Done` section as a green card, its
   `## 🔵 Info` section as a blue one and its `## 🔴 Needs you` section as a red one; the
-  rest stays markdown. Colours come from
+  rest stays markdown. A card holds the section's lists and, under a `#` heading, its
+  paragraphs; a fence, a table or a quote ends it and shows below. Colours come from
   `hooks/palette.ts`, rendered from `palette.ts.tpl` (`tests/deploy.sh` checks it has every
   theme color). Tests: `claude plugin test common/claude-code/plugins/needs-you-card`

@@ -17,7 +17,8 @@ const REPLY = [
   '2. **Check** the demo: line one shows `142k 88%`',
   '3. **Merge?**',
   '',
-  'The review found nothing.',
+  '### Review',
+  'It found nothing.',
 ].join('\n')
 
 test('a needs-you section is a card with its points', () => {
@@ -88,4 +89,74 @@ test('the info card draws with its count, beside the needs-you card', async $ =>
   expect(await ui.find({ type: 'Text', text: ' · 2 notes' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '? Needs you' })).toBeDefined()
   await ui.unmount()
+})
+
+// What a section shows: its header's count, then each part as "<indent><mark> <text>".
+const cards = (lines: string[]) => blocks(lines.join('\n')).flatMap(b => b.kind === 'card'
+  ? [[`${b.title} ${b.count}`, ...b.points.map(p => `${' '.repeat(p.indent)}${p.n}${p.n && ' '}${p.text}`)]]
+  : [])
+const below = (lines: string[]) => blocks(lines.join('\n')).flatMap(b => b.kind === 'md' ? [b.text] : [])
+
+const PARAGRAPH = [
+  '## 🔴 Needs you',
+  '',
+  '**Try the menu:** press `prefix ?` and open each item.',
+  'Then tell me what to change.',
+]
+
+test('a section that is a plain paragraph is a card, without a count', () => {
+  expect(cards(PARAGRAPH)).toEqual([['? Needs you 0', '**Try the menu:** press `prefix ?` and open each item. Then tell me what to change.']])
+  expect(below(PARAGRAPH)).toEqual([])
+  expect(cards(['## ✅ Done', 'Pushed.', '', '## 🔵 Info', '', 'It is live.'])).toEqual([['✓ Done 0', 'Pushed.'], ['i Info 0', 'It is live.']])
+})
+
+test('the paragraph card draws its text, and no heading with a circle', async $ => {
+  const ui = await $.ui.mount({ ...MSG, props: { text: PARAGRAPH.join('\n'), isFirstOfReply: true } })
+  expect(await ui.find({ type: 'Text', text: /^\? Needs you$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Then tell me what to change.' })).toBeDefined()
+  expect(await ui.findAll({ text: /🔴/ })).toEqual([])
+  await ui.unmount()
+})
+
+test('paragraphs before and after the list are in the card; only the list counts', () => {
+  expect(cards(['## 🔴 Needs you', 'Two things:', '', '1. **Merge?**', '2. **Check** the demo', '   on the phone', '', 'No hurry.'])).toEqual([
+    ['? Needs you 2', 'Two things:', '1. **Merge?**', '2. **Check** the demo on the phone', 'No hurry.'],
+  ])
+})
+
+test('a nested list keeps its indent and does not count', () => {
+  expect(cards(['## ✅ Done', '- the card', '  - its tests', '- the docs'])).toEqual([['✓ Done 2', '• the card', '  • its tests', '• the docs']])
+})
+
+test('a fence or a table ends the card and shows below it, with all that follows', () => {
+  const fence = ['```', '## 🔵 Info', 'make', '```', '', '2. **Merge?**']
+  expect(cards(['## 🔴 Needs you', '1. **Run** this:', ...fence])).toEqual([['? Needs you 2', '1. **Run** this:']])
+  expect(below(['## 🔴 Needs you', '1. **Run** this:', ...fence])).toEqual([fence.join('\n')])
+  for (const table of [['| a | b |', '| - | - |', '| 1 | 2 |'], ['a | b', '--- | ---', '1 | 2']]) {
+    expect(cards(['## 🔵 Info', 'The sizes:', ...table])).toEqual([['i Info 0', 'The sizes:']])
+    expect(below(['## 🔵 Info', 'The sizes:', ...table])).toEqual([table.join('\n')])
+  }
+})
+
+test('a section with nothing a card can draw stays markdown, heading included', () => {
+  const text = ['## ✅ Done', '', '```', 'make', '```']
+  expect(blocks(text.join('\n'))).toEqual([{ kind: 'md', text: text.join('\n') }])
+})
+
+test('the card ends at the next heading', () => {
+  const text = ['## 🔴 Needs you', 'Merge it?', '', '### Notes', 'The run took 3 s.']
+  expect(cards(text)).toEqual([['? Needs you 0', 'Merge it?']])
+  expect(below(text)).toEqual(['### Notes\nThe run took 3 s.'])
+})
+
+test('without a heading only a list makes a card', () => {
+  for (const text of [
+    ['Needs you to approve this.', 'It is ready.'],
+    ['Done', 'The run took 3 s.'],
+    ['**Info**', 'The run took 3 s.'],
+    ['## Needs you to approve', 'It is ready.'],
+  ]) {
+    expect(blocks(text.join('\n'))).toEqual([{ kind: 'md', text: text.join('\n') }])
+  }
+  expect(cards(['**Done**', '- the card', '', 'More prose.'])).toEqual([['✓ Done 1', '• the card']])
 })
