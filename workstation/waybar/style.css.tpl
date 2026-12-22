@@ -164,8 +164,25 @@ window#waybar {
   min-width: 0;
 }
 
-/* Dictation status (signal 13). idle prints no
-   text, so waybar hides the module */
+/* Voice / Audio Mode status (signal 13). Always visible: idle dims to match
+   nosleep.inactive; active audio/dictation states highlight by priority. */
+#custom-voice.idle {
+  color: @@OVERLAY1@@;
+}
+
+#custom-voice.audio-on {
+  color: @@SKY@@;
+}
+
+#custom-voice.audio-muted {
+  color: @@PEACH@@;
+}
+
+#custom-voice.speaking {
+  color: @@GREEN@@;
+  font-weight: bold;
+}
+
 #custom-voice.recording {
   color: @@RED@@;
   font-weight: bold;

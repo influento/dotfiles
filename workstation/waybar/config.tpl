@@ -128,7 +128,9 @@
     "return-type": "json",
     "interval": 2,
     "signal": 13,
-    "tooltip": true
+    "tooltip": true,
+    "on-click": "~/.local/bin/widget-toggle voice",
+    "on-click-right": "~/.local/bin/voice-agents audio toggle"
   },
   "custom/headless": {
     "exec": "~/.local/bin/headless-status",
