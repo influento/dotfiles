@@ -508,10 +508,54 @@ headless_dpms() {
   else
     mapfile -t outputs < <(physical_outputs)
   fi
-  for output in "${outputs[@]}"; do
-    [[ -n "${output}" ]] || continue
-    swaymsg -q "output \"${output}\" power ${action}" || true
+  # Every run is logged: a monitor that stays dark after a wake with no line
+  # here means swayidle never ran this.
+  log_info "dpms ${action}: ${outputs[*]:-no output found}"
+  power_outputs "${action}" "${outputs[@]}"
+  [[ "${action}" == on ]] || return 0
+
+  # One failed wake would leave the monitor dark for good: swayidle runs this
+  # only once per wake. Look again, and repeat for what is still off.
+  local try dark=()
+  for try in 1 2 3 4 5; do
+    sleep "${DPMS_RETRY_DELAY}"
+    mapfile -t dark < <(dark_outputs)
+    if [[ ${#dark[@]} -eq 0 ]]; then
+      [[ "${try}" -eq 1 ]] || log_info "dpms on: worked after $((try - 1)) more tries"
+      return 0
+    fi
+    log_warn "dpms on: still dark: ${dark[*]}, try ${try}"
+    power_outputs on "${dark[@]}"
   done
+}
+
+DPMS_RETRY_DELAY="${HEADLESS_DPMS_RETRY_DELAY:-2}"
+DRM_DIR="${HEADLESS_DRM_DIR:-/sys/class/drm}"
+
+power_outputs() {
+  local action="$1" output error
+  shift
+  for output in "$@"; do
+    [[ -n "${output}" ]] || continue
+    error="$(swaymsg "output \"${output}\" power ${action}" 2>&1)" \
+      || log_warn "dpms ${action}: ${output}: ${error}"
+  done
+}
+
+# Enabled physical outputs whose monitor the kernel has powered off. Sway's own
+# "power" field is what it asked for, not what the monitor does.
+dark_outputs() {
+  local output file
+  while read -r output; do
+    for file in "${DRM_DIR}"/card*-"${output}"/dpms; do
+      [[ -r "${file}" ]] || continue
+      [[ "$(<"${file}")" == On ]] || echo "${output}"
+    done
+  done < <(active_physical_outputs)
+}
+
+log_info() {
+  logger -t headless -p user.info -- "$1" 2>/dev/null || true
 }
 
 # The machine-only slot before `dpms off`: each executable in DPMS_OFF_DIR,
