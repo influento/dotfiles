@@ -28,8 +28,8 @@ source "${DOTFILES_DIR}/lib/reminders.sh"
 # checked against. tmux.conf, settings.json and the zsh config call these
 # binaries, so a new tag is pinned in the same commit as their changes.
 readonly TMUX_PLUGINS_REPO=influento/tmux-plugins
-readonly TMUX_PLUGINS_VERSION=v0.8.18
-readonly TMUX_PLUGINS_SHA256=6140344f85aa1fb53590d7d9655898ba62835477d24e929e1d6b719fb1250c36
+readonly TMUX_PLUGINS_VERSION=v0.8.19
+readonly TMUX_PLUGINS_SHA256=fe21cdebd89bf494abfb1a7ea61c86f64cd80321b83699004e021b92b899574e
 
 # --- Defaults ---
 PROFILE=""
